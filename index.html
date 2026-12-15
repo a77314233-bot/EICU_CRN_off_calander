@@ -752,8 +752,7 @@ function applyOptimistic(op){
   } else if (op.type === 'memo') {
     const i = state.items.findIndex(it => it.date === op.date && it.name === op.name);
     if (i >= 0) {
-      if (op.memo) state.items[i] = Object.assign({}, state.items[i], { memo: op.memo, updated_at: new Date().toISOString() });
-      else state.items.splice(i, 1);
+      state.items[i] = Object.assign({}, state.items[i], { memo: op.memo || '', updated_at: new Date().toISOString() });
     } else if (op.memo) {
       state.items.push({ date: op.date, name: op.name, memo: op.memo, updated_at: new Date().toISOString(), created_at: new Date().toISOString() });
     }
@@ -1049,7 +1048,7 @@ function renderDayBody(){
   parts.push('<p class="sh-note">' + (state.me
     ? '<b>' + esc(state.me) + '</b> 님으로 로그인됨 · 신청한 사람만 보여요.<br>내 줄을 누르면 메모 · 오른쪽 <b>해제</b> 버튼은 신청 취소'
     : '이름을 누르고 PIN을 넣으면 본인 것만 등록·해제·메모할 수 있어요.') +
-    '<br>메모는 80자까지 · 빈 메모로 저장하면 지워집니다.</p>');
+    '<br>메모는 80자까지 · 빈 메모로 저장하면 메모만 지워져요.</p>');
   if (state.me) parts.push(rangeHTML(date));
   $('shBody').innerHTML = parts.join('');
 }
