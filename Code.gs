@@ -27,7 +27,7 @@ var AUTH_KEY = 'EICU2027_PIN_HASHES_V1';
 var PIN_LEN = 4;
 var OPINION_SHEET = '의견';
 var OPINION_MAX = 200;
-var OPINION_HEADER = ['time', 'text'];
+var OPINION_HEADER = ['time', 'text', 'name'];
 
 /** PIN 해시 — name|pin 의 SHA-256 (16진수) */
 function hashPin_(name, pin) {
@@ -104,11 +104,14 @@ function getOpinionSheet_() {
   if (sh.getLastRow() === 0) {
     sh.getRange(1, 1, 1, OPINION_HEADER.length).setValues([OPINION_HEADER]);
     sh.setFrozenRows(1);
+  } else if (String(sh.getRange(1, OPINION_HEADER.length).getValue()).trim() !== OPINION_HEADER[OPINION_HEADER.length - 1]) {
+    // 기존 A·B 2열 시트에 name(C1)만 붙인다
+    sh.getRange(1, OPINION_HEADER.length).setValue(OPINION_HEADER[OPINION_HEADER.length - 1]);
   }
   return sh;
 }
 
-/** '의견' 탭의 익명 한마디를 시간순으로 읽는다. */
+/** '의견' 탭의 한마디를 시간순으로 읽는다. name 이 비었으면 익명. */
 function readOpinions_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(OPINION_SHEET);
@@ -120,7 +123,7 @@ function readOpinions_() {
   for (var i = 0; i < values.length; i++) {
     var text = String(values[i][1] == null ? '' : values[i][1]).trim();
     if (!text) continue;
-    out.push({ time: toIso_(values[i][0]), text: text });
+    out.push({ time: toIso_(values[i][0]), text: text, name: String(values[i][2] == null ? '' : values[i][2]).trim() });
   }
   return out;
 }
@@ -218,13 +221,18 @@ function doPost(e) {
       return jsonOut_({ ok: true, items: readItems_(sh), opinions: readOpinions_(), changed: changed, server_time: nowIso_() });
     }
 
-    // 익명 한마디 — 이름·PIN 없이 누구나
+    // 한마디 — 익명이면 이름·PIN 없이, 이름으로 남기면 name+PIN 확인
     if (action === 'add_opinion') {
       var otext = String(body.text == null ? '' : body.text).replace(/\s+/g, ' ').trim();
       if (!otext) return jsonOut_({ ok: false, error: 'empty_text', message: '내용을 적어 주세요.' });
       otext = otext.slice(0, OPINION_MAX);
+      var oname = String(body.name || '').trim();
+      if (oname) {
+        if (ROSTER.indexOf(oname) === -1) return jsonOut_({ ok: false, error: 'unknown_name' });
+        if (!isAuthed_(oname, body.pin)) return jsonOut_({ ok: false, error: 'auth', message: 'PIN이 맞지 않아요.' });
+      }
       var osh = getOpinionSheet_();
-      osh.appendRow([nowIso_(), otext]);
+      osh.appendRow([nowIso_(), otext, oname]);
       return jsonOut_({ ok: true, opinions: readOpinions_(), server_time: nowIso_() });
     }
 
