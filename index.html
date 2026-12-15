@@ -940,7 +940,7 @@ function renderMe(){
   $('meActions').hidden = !state.me;
   $('pinResetBtn').hidden = state.me !== ADMIN_NAME;
   const oaw = $('opAnonWho');
-  if (oaw) oaw.textContent = state.me ? '(' + state.me + ' 님 이름으로)' : '(로그인 필요)';
+  if (oaw) oaw.textContent = state.me ? '(끄면 ' + state.me + ' 님 이름으로)' : '(실명은 로그인 필요)';
 }
 
 function renderMonthTabs(idx){
