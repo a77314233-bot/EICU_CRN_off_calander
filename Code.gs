@@ -21,7 +21,8 @@ var TZ = 'Asia/Seoul';
 var ROSTER = ['김영경', '구지영', '김락희', '정하림', '윤인선', '정도연', '임찬미'];
 var HEADER = ['date', 'name', 'memo', 'updated_at', 'created_at'];
 var MEMO_MAX = 80;
-var LOCK_MS = 20000;
+var LOCK_MS = 8000;
+var ADMIN_NAME = '정하림';
 var AUTH_KEY = 'EICU2027_PIN_HASHES_V1';
 var PIN_LEN = 4;
 
@@ -171,7 +172,7 @@ function doPost(e) {
     }
 
     var action = String(body.action || 'list');
-    if (['list', 'login', 'change_pin', 'toggle', 'set_memo'].indexOf(action) === -1) {
+    if (['list', 'login', 'change_pin', 'reset_pin', 'toggle', 'set_memo'].indexOf(action) === -1) {
       return jsonOut_({ ok: false, error: 'bad_action' });
     }
     var sh = getSheet_();
@@ -202,6 +203,19 @@ function doPost(e) {
       authMap[name] = hashPin_(name, newPin);
       PropertiesService.getScriptProperties().setProperty(AUTH_KEY, JSON.stringify(authMap));
       return jsonOut_({ ok: true, name: name, server_time: nowIso_() });
+    }
+
+    // 관리자(정하림)가 잊어버린 사람의 PIN을 새 랜덤 4자리로 초기화
+    if (action === 'reset_pin') {
+      if (name !== ADMIN_NAME) return jsonOut_({ ok: false, error: 'forbidden' });
+      if (!isAuthed_(name, body.pin)) return jsonOut_({ ok: false, error: 'auth', message: 'PIN이 맞지 않아요.' });
+      var target = String(body.target || '').trim();
+      if (ROSTER.indexOf(target) === -1 || target === ADMIN_NAME) return jsonOut_({ ok: false, error: 'unknown_target' });
+      var newPin = String(Math.floor(1000 + Math.random() * 9000));
+      var resetMap = readAuth_();
+      resetMap[target] = hashPin_(target, newPin);
+      PropertiesService.getScriptProperties().setProperty(AUTH_KEY, JSON.stringify(resetMap));
+      return jsonOut_({ ok: true, target: target, new_pin: newPin, server_time: nowIso_() });
     }
 
     var date = normalizeDate_(body.date);

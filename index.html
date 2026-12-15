@@ -216,6 +216,18 @@
   .tog .me-tag{font-size:9.5px;font-weight:700;color:var(--c-ink);background:var(--c-bg);border-radius:4px;padding:1px 4px;margin-left:4px;vertical-align:1px}
   .tog .when{flex:0 0 auto;font-size:9.5px;color:var(--ink3);white-space:nowrap;margin-left:2px;letter-spacing:-.02em}
   .dayrow.locked .tog{opacity:.62;cursor:default}
+  .day-add{display:block;width:100%;height:44px;margin:4px 0 2px;border:1px solid var(--accent);border-radius:10px;background:var(--accent-bg);color:var(--accent);font-size:13.5px;font-weight:700}
+  .day-add:active{background:#DCEBE5}
+  .pin-forgot{font-size:11px;color:var(--ink3);text-align:center;line-height:1.55;margin:10px 0 0}
+  .reset-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+  .reset-item{height:44px;border:1px solid var(--hair);border-radius:10px;background:#fff;color:var(--c-ink);font-size:13.5px;font-weight:700}
+  .reset-result{text-align:center;padding:10px 0 4px}
+  .reset-result .nm{font-size:13px;color:var(--ink2)}
+  .reset-result .code{display:block;font-size:30px;font-weight:800;letter-spacing:.18em;color:var(--accent);margin:8px 0 6px}
+  .reset-result .hint{font-size:11.5px;color:var(--ink3);line-height:1.55}
+  .reset-back{display:block;margin:14px auto 0;height:40px;padding:0 16px;border:1px solid var(--hair);border-radius:999px;background:#fff;font-size:12.5px;color:var(--ink2)}
+  #resetScrim{z-index:43}
+  #resetSheet{z-index:44}
 
   /* ── PIN 잠금 ─────────────────────────────────────────── */
   #pinScrim{z-index:45}
@@ -285,6 +297,7 @@
         <span class="lbl">내 이름</span>
         <span class="me-now" id="meNow">이름을 누르고 PIN 입력</span>
         <span class="me-actions" id="meActions" hidden>
+          <button class="me-link" id="pinResetBtn" hidden>PIN 초기화</button>
           <button class="me-link" id="pinChangeBtn">PIN 변경</button>
           <button class="me-link" id="logoutBtn">로그아웃</button>
         </span>
@@ -360,6 +373,7 @@
       <button type="button" class="ghost" id="pinCancel">취소</button>
       <button type="submit" class="primary" id="pinSubmit">확인</button>
     </div>
+    <p class="pin-forgot">PIN을 잊었어요? 하림 님께 말씀해 주세요.<br>하림 님이 새 PIN을 만들어 드릴 수 있어요.</p>
   </form>
 </div>
 <div class="scrim" id="pinChangeScrim" data-on="0"></div>
@@ -380,6 +394,17 @@
       <button type="submit" class="primary" id="pcSubmit">바꾸기</button>
     </div>
   </form>
+</div>
+<div class="scrim" id="resetScrim" data-on="0"></div>
+<div class="sheet" id="resetSheet" data-on="0" role="dialog" aria-modal="true" aria-labelledby="rsTitle">
+  <div class="sh-hd">
+    <div>
+      <div class="t" id="rsTitle">PIN 초기화</div>
+      <div class="s">새 PIN이 필요한 사람을 고르세요</div>
+    </div>
+    <button class="x" id="rsClose" aria-label="닫기">✕</button>
+  </div>
+  <div class="sh-body" id="rsBody"></div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -404,6 +429,7 @@ const ROSTER = [
 ];
 const NAMES = ROSTER.map(p => p.name);
 const P = {}; ROSTER.forEach(p => { P[p.name] = p; });
+const ADMIN_NAME = '정하림';
 
 /* 2027년 관공서 공휴일 + 대체공휴일 (2027년 월력요항 / 우주항공청 2026-06-29 공고) */
 const HOLIDAYS = {
@@ -447,7 +473,9 @@ const state = {
   detailDate: null,
   sync: API_URL ? 'syncing' : 'local',
   lastSync: null,
-  busy: 0
+  queue: [],
+  sending: false,
+  loading: false
 };
 
 const $ = id => document.getElementById(id);
@@ -483,18 +511,23 @@ function persist(){
   if (!API_URL) { writeLocal(); setSync('local'); }
 }
 
-function monthKeyCount(){
-  const per = new Map();
-  NAMES.forEach(n => per.set(n, { year: 0, month: 0 }));
+function buildIndex(){
   const byDate = new Map();
+  const perMonth = new Array(12).fill(0);
+  const matrix = new Map();
+  NAMES.forEach(n => matrix.set(n, new Array(12).fill(0)));
   state.items.forEach(it => {
-    const c = per.get(it.name); if (!c) return;
-    c.year += 1;
-    if (Number(it.date.slice(5, 7)) === state.month) c.month += 1;
-    if (!byDate.has(it.date)) byDate.set(it.date, []);
-    byDate.get(it.date).push(it);
+    let list = byDate.get(it.date);
+    if (!list) { list = []; byDate.set(it.date, list); }
+    list.push(it);
+    const mi = Number(it.date.slice(5, 7)) - 1;
+    if (mi >= 0 && mi < 12) {
+      perMonth[mi] += 1;
+      const arr = matrix.get(it.name);
+      if (arr) arr[mi] += 1;
+    }
   });
-  return { per, byDate };
+  return { byDate, perMonth, matrix };
 }
 
 /* ── 동기화 ─────────────────────────────────────────────── */
@@ -542,53 +575,102 @@ async function apiPost(payload){
   return j;
 }
 
-async function load(){
+async function load(manual){
   if (!API_URL) {
     state.items = readLocal();
     setSync('local');
     renderAll();
     return;
   }
-  setSync('syncing');
+  if (state.loading || state.sending || state.queue.length) return;
+  state.loading = true;
+  const started = Date.now();
+  if (manual) setSync('syncing');
   try {
     const j = await apiGet();
-    state.items = normalize(j.items);
+    if (state.sending || state.queue.length || (state.lastSync && state.lastSync.getTime() > started)) return;
+    const next = normalize(j.items);
+    const changed = JSON.stringify(next) !== JSON.stringify(state.items);
+    state.items = next;
     state.lastSync = new Date();
     setSync('ok');
+    if (changed) {
+      renderBoard();
+      if (state.detailDate) renderDayBody();
+    } else {
+      renderFoot();
+    }
+    if (manual) toast(changed ? '새 기록을 불러왔어요' : '최신 상태예요');
   } catch (e) {
     setSync('error');
-    toast('목록을 불러오지 못했어요. 이 기기 저장분을 보여 드립니다.', true);
-    if (!state.items.length) state.items = readLocal();
+    toast('목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.', true);
+    if (!state.items.length) { state.items = readLocal(); renderAll(); }
+  } finally {
+    state.loading = false;
   }
-  renderAll();
 }
 
 /* ── 쓰기 ───────────────────────────────────────────────── */
-async function commit(payload, optimistic, okMsg){
-  const backup = state.items.slice();
-  state.busy++;
+function commit(payload, optimistic, okMsg){
   applyOptimistic(optimistic);
-  renderAll();
   if (!API_URL) {
     writeLocal();
-    state.busy--;
     setSync('local');
+    renderBoard();
+    if (state.detailDate) renderDayBody();
     if (okMsg) toast(okMsg);
-    return true;
+    return;
   }
+  state.queue.push(payload);
+  if (okMsg) toast(okMsg);
+  renderBoard();
+  if (state.detailDate) renderDayBody();
+  drainQueue();
+}
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+function isRetryable(err){
+  const em = err && err.message;
+  return em === 'lock_timeout' || em === 'bad_json' || em === '';
+}
+async function drainQueue(){
+  if (state.sending) return;
+  if (!API_URL) {
+    writeLocal();
+    setSync('local');
+    renderBoard();
+    if (state.detailDate) renderDayBody();
+    return;
+  }
+  state.sending = true;
   setSync('syncing');
+  const backup = state.items.slice();
+  let lastRes = null;
   try {
-    const j = await apiPost(payload);
-    state.items = normalize(j.items);
-    state.lastSync = new Date();
-    setSync('ok');
-    renderAll();
-    if (okMsg) toast(okMsg);
-    state.busy--;
-    return true;
+    while (state.queue.length) {
+      const payload = state.queue[0];
+      let res = null, lastErr = null;
+      for (let k = 0; k < 3; k++) {
+        try { res = await apiPost(payload); lastErr = null; break; }
+        catch (err) {
+          lastErr = err;
+          if (!isRetryable(err)) break;
+          await sleep(800 + k * 900);
+        }
+      }
+      if (!res) throw lastErr || new Error('server_error');
+      state.queue.shift();
+      lastRes = res;
+    }
+    if (lastRes) {
+      state.items = normalize(lastRes.items);
+      state.lastSync = new Date();
+      setSync('ok');
+      renderBoard();
+      if (state.detailDate) renderDayBody();
+    }
   } catch (err) {
+    state.queue = [];
     state.items = backup;
-    state.busy--;
     setSync('error');
     const em = err && err.message;
     if (em === 'auth' || em === 'bad_pin') {
@@ -599,7 +681,9 @@ async function commit(payload, optimistic, okMsg){
     }
     renderAll();
     if (state.detailDate) renderDayBody();
-    return false;
+    setTimeout(() => load(), 300);
+  } finally {
+    state.sending = false;
   }
 }
 function applyOptimistic(op){
@@ -620,7 +704,6 @@ function applyOptimistic(op){
 }
 
 function toggle(date, name){
-  if (state.busy > 0) return;
   if (!state.me || name !== state.me || !state.pin) { toast('본인 것만 등록·해제할 수 있어요'); return; }
   const has = state.items.some(it => it.date === date && it.name === name);
   const label = date.slice(5, 7).replace(/^0/, '') + '월 ' + Number(date.slice(8, 10)) + '일';
@@ -629,7 +712,6 @@ function toggle(date, name){
 }
 
 function setMemo(date, name, memo){
-  if (state.busy > 0) return;
   if (!state.me || name !== state.me || !state.pin) { toast('본인 것만 메모를 바꿀 수 있어요'); return; }
   commit({ action:'set_memo', date, name, memo: memo, pin: state.pin }, { type:'memo', date, name, memo },
     memo ? name + ' 메모 저장' : name + ' 메모 지움');
@@ -678,12 +760,62 @@ function closePinChange(){
   if (!state.detailDate && $('pinSheet').dataset.on !== '1') document.body.style.overflow = '';
 }
 
+/* ── 관리자(PIN 초기화) ────────────────────────────────── */
+function openPinReset(){
+  if (state.me !== ADMIN_NAME || !state.pin) return;
+  renderResetList('');
+  $('resetScrim').dataset.on = '1';
+  $('resetSheet').dataset.on = '1';
+  document.body.style.overflow = 'hidden';
+}
+function closePinReset(){
+  $('resetScrim').dataset.on = '0';
+  $('resetSheet').dataset.on = '0';
+  if (!state.detailDate && $('pinSheet').dataset.on !== '1' && $('pinChangeSheet').dataset.on !== '1') document.body.style.overflow = '';
+}
+function renderResetList(msg){
+  const others = ROSTER.filter(p => p.name !== ADMIN_NAME);
+  $('rsBody').innerHTML = '<p class="sh-note" style="margin-top:0">새 PIN이 필요한 사람을 고르면 새 4자리 PIN을 만들어 드려요. 새 PIN은 이 화면에서만 보여요.</p>' +
+    '<div class="reset-list">' + others.map(p =>
+      '<button class="reset-item" type="button" data-reset="' + esc(p.name) + '" style="--c-ink:' + p.ink + '">' + esc(p.name) + '</button>'
+    ).join('') + '</div>' +
+    (msg ? '<div class="pin-err" style="margin-top:8px">' + esc(msg) + '</div>' : '');
+}
+async function resetPinFor(target){
+  if (!state.me || !state.pin) return;
+  $('rsBody').querySelectorAll('[data-reset]').forEach(b => { b.disabled = true; });
+  try {
+    const j = await apiPost({ action:'reset_pin', name: state.me, pin: state.pin, target: target });
+    $('rsBody').innerHTML = '<div class="reset-result"><div class="nm"><b>' + esc(target) + '</b> 님 새 PIN</div>' +
+      '<div class="code num">' + esc(j.new_pin) + '</div>' +
+      '<div class="hint">이 화면을 닫으면 다시 볼 수 없어요.<br>본인에게만 따로 알려 주세요.</div></div>' +
+      '<button class="reset-back" type="button" id="rsAgain">다른 사람 초기화</button>';
+  } catch (err) {
+    const em = err && err.message;
+    if (em === 'auth' || em === 'bad_pin') {
+      clearAuth(); closePinReset(); renderAll(); if (state.detailDate) renderDayBody();
+      toast('로그인이 풀렸어요. 다시 PIN을 넣어 주세요.', true);
+    } else {
+      renderResetList('초기화하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    }
+  }
+}
+
 /* ── 렌더 ───────────────────────────────────────────────── */
 function renderAll(){
+  const idx = buildIndex();
   renderMe();
-  renderMonthTabs();
-  renderCalendar();
-  renderYear();
+  renderMonthTabs(idx);
+  renderCalendar(idx);
+  renderYear(idx);
+  renderFoot();
+}
+
+function renderBoard(){
+  const idx = buildIndex();
+  renderMonthTabs(idx);
+  renderCalendar(idx);
+  renderYear(idx);
   renderFoot();
 }
 
@@ -697,19 +829,21 @@ function renderMe(){
   }).join('');
   $('meNow').textContent = state.me ? (state.me + ' 님으로 로그인됨') : '이름을 누르고 PIN 입력';
   $('meActions').hidden = !state.me;
+  $('pinResetBtn').hidden = state.me !== ADMIN_NAME;
 }
 
-function renderMonthTabs(){
+function renderMonthTabs(idx){
+  const perMonth = (idx || buildIndex()).perMonth;
   $('mtabs').innerHTML = Array.from({ length: 12 }, (_, i) => {
     const m = i + 1;
-    const sum = NAMES.reduce((a, n) => a + (Number(state.items.filter(it => it.name === n && Number(it.date.slice(5,7)) === m).length)), 0);
+    const sum = perMonth[i] || 0;
     return '<button class="mtab" data-month="' + m + '" aria-pressed="' + (state.month === m) + '">' +
       m + '월<span class="mcnt num">' + (sum || '') + '</span></button>';
   }).join('');
 }
 
-function renderCalendar(){
-  const { byDate } = monthKeyCount();
+function renderCalendar(idx){
+  const byDate = (idx || buildIndex()).byDate;
   const first = new Date(YEAR, state.month - 1, 1);
   const startDow = first.getDay();
   const days = new Date(YEAR, state.month, 0).getDate();
@@ -760,18 +894,8 @@ function renderCalendar(){
     : '이름을 누르고 PIN을 넣으면 등록할 수 있어요 · 길게: 날짜 상세';
 }
 
-function monthTotalsMatrix(){
-  const m = new Map();
-  NAMES.forEach(n => m.set(n, new Array(12).fill(0)));
-  state.items.forEach(it => {
-    const mi = Number(it.date.slice(5, 7)) - 1;
-    if (mi >= 0 && mi < 12 && m.has(it.name)) m.get(it.name)[mi] += 1;
-  });
-  return m;
-}
-
-function renderYear(){
-  const mat = monthTotalsMatrix();
+function renderYear(idx){
+  const mat = (idx || buildIndex()).matrix;
   const monthTot = Array.from({ length: 12 }, (_, mi) => NAMES.reduce((a, n) => a + mat.get(n)[mi], 0));
 
   let head = '<thead><tr><th>이름</th>' + Array.from({ length: 12 }, (_, mi) =>
@@ -823,27 +947,35 @@ function renderDayBody(){
   const date = state.detailDate;
   if (!date) return;
   const list = state.items.filter(it => it.date === date);
-  const map = {}; list.forEach(it => { map[it.name] = it; });
-  $('shBody').innerHTML = ROSTER.map(p => {
-    const it = map[p.name];
-    const on = !!it;
-    const mine = state.me === p.name;
-    return '<div class="dayrow' + (mine ? '' : ' locked') + '" style="--c-ink:' + p.ink + ';--c-bg:' + p.bg + ';--c-fill:' + p.fill + '" data-row="' + esc(p.name) + '">' +
-      '<button class="tog" type="button" ' + (mine ? 'data-toggle="' + esc(p.name) + '"' : 'aria-disabled="true"') + ' aria-pressed="' + on + '">' +
-      '<span class="nm">' + esc(p.name) + (mine ? '<span class="me-tag">나</span>' : '') + '</span>' +
-      '<span class="mm">' + (it && it.memo ? esc(it.memo) : (on ? '메모 없음' : '')) + '</span>' +
-      (on && it.created_at ? '<span class="when">' + fmtShort(it.created_at) + ' 등록</span>' : '') +
-      '<span class="mark">' + (on ? '✓' : '') + '</span></button>' +
-      (mine ? '<button class="mbtn" data-memo="' + esc(p.name) + '">메모</button>' : '') +
-      '</div>' +
-      (mine ? '<div class="memoedit" data-memoedit="' + esc(p.name) + '" style="display:none">' +
-      '<input type="text" maxlength="80" placeholder="이 날 메모 (예: 오전 반차)" value="' + esc(it ? it.memo : '') + '">' +
-      '<button data-memosave="' + esc(p.name) + '">저장</button></div>' : '');
-  }).join('') +
-  '<p class="sh-note">' + (state.me
-    ? '<b>' + esc(state.me) + '</b> 님으로 로그인됨 · 본인 줄만 등록·해제·메모할 수 있어요.'
+  const parts = [];
+  if (!list.length) {
+    parts.push('<div class="empty-note">아직 원티드를 신청한 사람이 없어요.</div>');
+  } else {
+    parts.push(list.map(it => {
+      const p = P[it.name];
+      if (!p) return '';
+      const mine = state.me === p.name;
+      return '<div class="dayrow' + (mine ? '' : ' locked') + '" style="--c-ink:' + p.ink + ';--c-bg:' + p.bg + ';--c-fill:' + p.fill + '" data-row="' + esc(p.name) + '">' +
+        '<button class="tog" type="button" ' + (mine ? 'data-toggle="' + esc(p.name) + '"' : 'aria-disabled="true"') + ' aria-pressed="true">' +
+        '<span class="nm">' + esc(p.name) + (mine ? '<span class="me-tag">나</span>' : '') + '</span>' +
+        '<span class="mm">' + (it.memo ? esc(it.memo) : '메모 없음') + '</span>' +
+        (it.created_at ? '<span class="when">' + fmtShort(it.created_at) + ' 등록</span>' : '') +
+        '<span class="mark">✓</span></button>' +
+        (mine ? '<button class="mbtn" data-memo="' + esc(p.name) + '">메모</button>' : '') +
+        '</div>' +
+        (mine ? '<div class="memoedit" data-memoedit="' + esc(p.name) + '" style="display:none">' +
+        '<input type="text" maxlength="80" placeholder="이 날 메모 (예: 오전 반차)" value="' + esc(it.memo || '') + '">' +
+        '<button data-memosave="' + esc(p.name) + '">저장</button></div>' : '');
+    }).join(''));
+  }
+  if (state.me && !list.some(it => it.name === state.me)) {
+    parts.push('<button class="day-add" type="button" data-dayadd="' + esc(state.me) + '">＋ 내 원티드 등록</button>');
+  }
+  parts.push('<p class="sh-note">' + (state.me
+    ? '<b>' + esc(state.me) + '</b> 님으로 로그인됨 · 신청한 사람만 보여요. 본인 줄만 해제·메모할 수 있어요.'
     : '이름을 누르고 PIN을 넣으면 본인 것만 등록·해제·메모할 수 있어요.') +
-    '<br>메모는 80자까지 · 빈 메모로 저장하면 지워집니다.</p>';
+    '<br>메모는 80자까지 · 빈 메모로 저장하면 지워집니다.</p>');
+  $('shBody').innerHTML = parts.join('');
 }
 
 /* ── 시트/토스트 동작 ───────────────────────────────────── */
@@ -938,11 +1070,20 @@ $('pcForm').addEventListener('submit', async e => {
   }
 });
 
+$('pinResetBtn').addEventListener('click', openPinReset);
+$('rsClose').addEventListener('click', closePinReset);
+$('resetScrim').addEventListener('click', closePinReset);
+$('rsBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-reset]');
+  if (b) { resetPinFor(b.dataset.reset); return; }
+  if (e.target.closest('#rsAgain')) renderResetList('');
+});
+
 $('mtabs').addEventListener('click', e => {
   const b = e.target.closest('[data-month]');
   if (!b) return;
   state.month = Number(b.dataset.month);
-  renderAll();
+  renderBoard();
 });
 
 /* 날짜 탭 / 길게 누르기 */
@@ -1000,6 +1141,7 @@ $('shClose').addEventListener('click', closeDay);
 $('scrim').addEventListener('click', closeDay);
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if ($('resetSheet').dataset.on === '1') { closePinReset(); return; }
   if ($('pinChangeSheet').dataset.on === '1') { closePinChange(); return; }
   if ($('pinSheet').dataset.on === '1') { closePin(); return; }
   if ($('sheet').dataset.on === '1') closeDay();
@@ -1012,7 +1154,9 @@ $('shBody').addEventListener('click', e => {
     return;
   }
   const t = e.target.closest('[data-toggle]');
-  if (t) { toggle(state.detailDate, t.dataset.toggle); setTimeout(renderDayBody, 60); return; }
+  if (t) { toggle(state.detailDate, t.dataset.toggle); return; }
+  const add = e.target.closest('[data-dayadd]');
+  if (add) { toggle(state.detailDate, add.dataset.dayadd); return; }
   const mb = e.target.closest('[data-memo]');
   if (mb) {
     const row = $('shBody').querySelector('[data-memoedit="' + mb.dataset.memo + '"]');
@@ -1027,7 +1171,6 @@ $('shBody').addEventListener('click', e => {
     const name = sv.dataset.memosave;
     const input = $('shBody').querySelector('[data-memoedit="' + name + '"] input');
     setMemo(state.detailDate, name, input.value.trim());
-    setTimeout(renderDayBody, 60);
   }
 });
 $('shBody').addEventListener('keydown', e => {
@@ -1037,18 +1180,19 @@ $('shBody').addEventListener('keydown', e => {
   const wrap = inp.closest('.memoedit');
   const name = wrap.dataset.memoedit;
   setMemo(state.detailDate, name, inp.value.trim());
-  setTimeout(renderDayBody, 60);
 });
 
 /* 동기화/새로고침 */
-$('syncBtn').addEventListener('click', () => load());
-$('refreshBtn').addEventListener('click', () => load());
+$('syncBtn').addEventListener('click', () => load(true));
+$('refreshBtn').addEventListener('click', () => load(true));
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && API_URL) load();
+  if (document.visibilityState !== 'visible' || !API_URL) return;
+  if (state.sending || state.queue.length || state.loading) return;
+  if (!state.lastSync || Date.now() - state.lastSync.getTime() > 30000) load();
 });
 setInterval(() => {
-  if (API_URL && document.visibilityState === 'visible' && state.busy === 0) load();
+  if (API_URL && document.visibilityState === 'visible' && !state.sending && !state.queue.length) load();
 }, 60000);
 
 let wasWide = isWide();

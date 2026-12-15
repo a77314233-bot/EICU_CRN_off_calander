@@ -18,10 +18,10 @@
 
 ## 1. 구글 시트
 
-제목 **2027 EICU 시니어 오프 원티드**, 첫 번째 탭 A1:D1 헤더:
+제목 **2027 EICU 시니어 오프 원티드**, 첫 번째 탭 A1:E1 헤더:
 
 ```
-date | name | memo | updated_at
+date | name | memo | updated_at | created_at
 ```
 
 구글 계정에 Drive 권한이 연결돼 있으면 아래 두 줄로 끝납니다(탭 이름은 `metadata` 로 확인):
@@ -71,12 +71,9 @@ const API_URL = "";   // ← 복사한 …/exec 주소를 여기에 붙여넣기
 
 - **내 이름 + PIN**: 위쪽 칩에서 내 이름을 누르고 4자리 PIN을 넣으면 그 기기에 기억됩니다.
   PIN이 맞아야 로그인되고, 로그인한 사람의 것만 등록·해제·메모할 수 있습니다. **로그아웃** 버튼도 있습니다.
-- **등록/해제**: 달력에서 날짜를 톡 누르면 내 이름이 등록/해제됩니다(즉시 반영, 실패하면 되돌림).
-- **날짜 상세**: 날짜를 길게 누르면(PC는 우클릭) 7명 전체 목록이 열립니다.
-  내 줄에만 등록·해제와 **메모**(80자) 버튼이 있고, 다른 사람 줄은 잠겨 있습니다.
-- **현황판**: 7명 순서대로 연간 누적 일수·선택한 월 일수·누적 막대. 이름 카드를 누르면
-  그 사람만 남기고 흐리게 보여 줍니다(다시 누르면 해제).
-- **연간 전체**: 월별 요약 표(가로축 1~12월)와 인원별 원티드 날짜 목록.
+- **등록/해제**: 달력에서 날짜를 톡 누르면 내 이름이 등록/해제됩니다(화면에 즉시 반영, 서버 저장은 뒤에서 따라감). 연달아 눌러도 순서대로 처리됩니다.
+- **날짜 상세**: 날짜를 길게 누르면(PC는 우클릭) **그 날 원티드를 신청한 사람만** 보입니다. 내 줄에만 해제와 **메모**(80자) 버튼이 있고, 다른 사람 줄은 잠겨 있습니다. 로그인한 본인이 아직 신청하지 않은 날이면 아래 `＋ 내 원티드 등록` 버튼이 있습니다.
+- **연간 전체**: 월별 요약 표(가로축 1~12월).
 - **CSV 내보내기**: 지금 기록 전체를 CSV로 내려받습니다(시트 백업용).
 
 ## PIN 잠금
@@ -85,7 +82,8 @@ const API_URL = "";   // ← 복사한 …/exec 주소를 여기에 붙여넣기
 - PIN은 Script Properties `EICU2027_PIN_HASHES_V1`에 이름별 SHA-256(`이름|PIN`) 해시로 저장합니다(스크립트 소유자만 볼 수 있음).
 - `login` 액션으로 확인하고, `toggle`·`set_memo`는 요청의 `name`+`pin`이 맞아야 처리합니다. 다른 이름으로 보내면 `auth` 오류.
 - 본인 PIN 변경: 로그인 뒤 상단 `PIN 변경` → 새 4자리 두 번 입력 → `change_pin`(현재 pin 확인 후 새 해시로 교체).
-- PIN 분실·변경은 Apps Script 속성의 해당 해시를 바꾸면 됩니다. (원본 PIN 7개는 저장소 밖 `_private/pins.json`에 있음)
+- **PIN 분실**: 로그인 화면에 "하림 님께 말씀해 주세요" 안내가 있습니다. 정하림 님으로 로그인하면 상단 `PIN 초기화`가 보이고, 사람을 고르면 새 랜덤 4자리 PIN을 만들어 화면에 한 번 보여 줍니다(`reset_pin`, 관리자 PIN 확인). 본인 PIN은 로그인 뒤 `PIN 변경`으로 바꿀 수 있습니다.
+- 정하림 님 본인이 PIN을 잊으면 Apps Script 속성 `EICU2027_PIN_HASHES_V1`의 정하림 해시를 직접 바꾸거나 피클에 말해 주세요. (원래 PIN 7개는 저장소 밖 `_private/pins.json`) 
 
 ## 데이터 규칙
 
@@ -110,9 +108,10 @@ const API_URL = "";   // ← 복사한 …/exec 주소를 여기에 붙여넣기
 
 ```bash
 export LD_LIBRARY_PATH=/workspace/work/debs/libs/usr/lib/x86_64-linux-gnu
-python3 _check/check.py      # 화면: 모바일 390px · 데스크톱 1280px (51개 항목)
-python3 _check/check_gas.py  # Code.gs 로직: 가짜 시트/잠금 (18개 항목)
-python3 _check/check_api.py  # API_URL 모드 실제 HTTP 왕복 (13개 항목)
+python3 _check/check.py      # 화면: 모바일 390px · 데스크톱 1280px
+python3 _check/check_gas.py  # Code.gs 로직: 가짜 시트/잠금
+python3 _check/check_api.py  # API_URL 모드 실제 HTTP 왕복
+python3 _check/check_v5.py   # 빠른 반응·신청자만 보기·PIN 초기화 (32개 항목)
 ```
 
 스크린샷: `_check/mobile.png`, `_check/desktop.png`, `_check/mobile-year.png`, `_check/desktop-year.png`
@@ -122,5 +121,5 @@ python3 _check/check_api.py  # API_URL 모드 실제 HTTP 왕복 (13개 항목)
 - 7명이 함께 쓰려면 Apps Script 웹앱을 **전체 공개**로 배포해야 합니다.
   읽기는 공개이므로 누구나 목록은 볼 수 있지만, 쓰기는 이름별 PIN을 알아야 합니다. 링크는 7명에게만 공유하세요.
 - 저장되는 정보는 **이름·날짜·메모**뿐입니다(환자 정보 없음).
-- 시트를 직접 손으로 고쳐도 됩니다. 헤더 순서(date, name, memo, updated_at)만 지키면
+- 시트를 직접 손으로 고쳐도 됩니다. 헤더 순서(date, name, memo, updated_at, created_at)만 지키면
   페이지가 그대로 읽습니다.
