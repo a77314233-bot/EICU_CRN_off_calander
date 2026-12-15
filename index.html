@@ -262,7 +262,7 @@
   .pin-btns .ghost{border:1px solid var(--hair);background:#fff;color:var(--ink2)}
   .pin-btns .primary{background:var(--accent);color:#fff}
 
-  /* ── 공지 + 익명 한마디 ───────────────────────────────── */
+  /* ── 공유판 + 한마디 ──────────────────────────────────── */
   .notice{padding:13px 14px;background:linear-gradient(180deg,#F3FAF6 0%,#FFFFFF 70%);border-color:#D5E7DF}
   .ntc-hd{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;letter-spacing:.03em;color:#2F5F55;background:var(--accent-bg);border:1px solid #D3E5DF;border-radius:999px;padding:2px 9px}
   .ntc-main{margin:9px 0 0;font-size:16.5px;font-weight:800;letter-spacing:-.02em}
@@ -282,9 +282,6 @@
   .oprow input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
   .oprow button{flex:0 0 auto;height:38px;padding:0 14px;border-radius:9px;background:var(--accent);color:#fff;font-size:13px;font-weight:700}
   .oprow button:disabled{opacity:.5}
-  .opanon{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--ink2);cursor:pointer;user-select:none}
-  .opanon input{width:14px;height:14px;margin:0;accent-color:var(--accent)}
-  .opanon em{font-style:normal;color:var(--ink3);font-size:11.5px}
 
   #apScrim{z-index:49}
   #apSheet{z-index:50}
@@ -350,14 +347,13 @@
     <div class="card notice">
       <span class="ntc-hd">📋 공유판</span>
       <p class="ntc-main">서로 배려하는 EICU 시니어가 됩시다 💛</p>
-      <p class="ntc-sub">계획·의견 있으시면 자유롭게 남겨 주세요 — 익명도 OK! 😄</p>
+      <p class="ntc-sub">각자 일정·계획 있으시면 자유롭게 공유해 주세요 — 미리 알면 서로 조율하기 좋아요 😊</p>
       <div class="oplist" id="opList"></div>
       <form class="opform" id="opForm" autocomplete="off">
         <div class="oprow">
-          <input id="opInput" type="text" maxlength="200" placeholder="한마디 (200자까지)" aria-label="한마디">
+          <input id="opInput" type="text" maxlength="200" placeholder="공유할 일정·계획 (200자까지)" aria-label="한마디">
           <button type="submit" id="opSubmit">남기기</button>
         </div>
-        <label class="opanon"><input type="checkbox" id="opAnon" checked><span>익명으로 남기기</span><em id="opAnonWho"></em></label>
       </form>
     </div>
   </section>
@@ -940,8 +936,6 @@ function renderMe(){
   $('meNow').textContent = state.me ? (state.me + ' 님으로 로그인됨') : '이름을 누르고 PIN 입력';
   $('meActions').hidden = !state.me;
   $('pinResetBtn').hidden = state.me !== ADMIN_NAME;
-  const oaw = $('opAnonWho');
-  if (oaw) oaw.textContent = state.me ? '(끄면 ' + state.me + ' 님 이름으로)' : '(실명은 로그인 필요)';
 }
 
 function renderMonthTabs(idx){
@@ -1043,7 +1037,7 @@ function renderOpinions(){
   const admin = state.me === ADMIN_NAME;
   const list = state.opinions.slice().reverse();
   box.innerHTML = list.map(o => {
-    const nm = o.name ? esc(o.name) : '익명';
+    const nm = o.name ? esc(o.name) : '(이름 없음)';
     const pi = o.name && P[o.name] ? ' style="color:' + P[o.name].ink + ';font-weight:700"' : '';
     const when = (o.name || o.time) ? '<span class="opwhen"><b' + pi + '>' + nm + '</b>' + (o.time ? ' · ' + fmtShort(o.time) : '') + '</span>' : '';
     return '<div class="opitem"><div class="opbody"><div class="optx">' + esc(o.text) + '</div>' + when + '</div>' +
@@ -1368,30 +1362,27 @@ window.addEventListener('resize', () => {
   if (w !== wasWide) { wasWide = w; renderCalendar(); }
 });
 
-/* 공지 · 익명 한마디 */
+/* 공유판 · 한마디 */
 $('opForm').addEventListener('submit', async e => {
   e.preventDefault();
   const inp = $('opInput');
   const text = inp.value.trim();
   if (!text) { toast('내용을 적어 주세요'); return; }
-  const anon = $('opAnon').checked;
-  if (!anon && (!state.me || !state.pin)) { toast('이름으로 남기려면 먼저 내 이름으로 로그인해 주세요'); return; }
+  if (!state.me || !state.pin) { toast('한마디를 남기려면 먼저 내 이름으로 로그인해 주세요'); return; }
   const btn = $('opSubmit');
   btn.disabled = true;
   try {
     if (API_URL) {
-      const payload = { action: 'add_opinion', text: text };
-      if (!anon) { payload.name = state.me; payload.pin = state.pin; }
-      const j = await apiPost(payload);
+      const j = await apiPost({ action: 'add_opinion', text: text, name: state.me, pin: state.pin });
       state.opinions = normalizeOpinions(j.opinions);
     } else {
-      state.opinions = normalizeOpinions(state.opinions.concat([{ time: new Date().toISOString(), text: text.slice(0, 200), name: anon ? '' : (state.me || '') }]));
+      state.opinions = normalizeOpinions(state.opinions.concat([{ time: new Date().toISOString(), text: text.slice(0, 200), name: state.me }]));
       try { localStorage.setItem(LS_OPS, JSON.stringify(state.opinions)); } catch (e2) {}
     }
     renderOpinions();
     inp.value = '';
     inp.blur();
-    toast(anon ? '익명으로 남겼어요' : state.me + ' 님 이름으로 남겼어요');
+    toast(state.me + ' 님 이름으로 남겼어요');
   } catch (err) {
     toast('남기지 못했어요. 잠시 뒤 다시 시도해 주세요.', true);
   } finally {
@@ -1415,7 +1406,7 @@ $('csvBtn').addEventListener('click', () => {
   toast('CSV 파일을 내려받았습니다 (' + state.items.length + '건)');
 });
 
-/* 익명 한마디 삭제 — 관리자(정하림)만 */
+/* 한마디 삭제 — 관리자(정하림)만 */
 $('opList').addEventListener('click', async e => {
   const btn = e.target.closest ? e.target.closest('.opdel') : null;
   if (!btn) return;

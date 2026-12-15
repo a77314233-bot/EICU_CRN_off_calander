@@ -189,7 +189,7 @@ function doGet(e) {
  * login       : name + PIN 이 맞는지 확인만 한다 (쓰기 없음)
  * toggle      : 있으면 삭제, 없으면 추가 (본인 PIN 필요)
  * set_memo    : 있으면 메모 수정, 없으면 메모와 함께 추가 ('' 이면 메모 비움, 본인 PIN 필요)
- * add_opinion : 익명 한마디 추가 (PIN 필요 없음)
+ * add_opinion : 한마디 추가 (본인 이름 + PIN 필요)
  * delete_opinion : 익명 한마디 삭제 (관리자 정하림 PIN 필요)
  * 언제나 최신 전체 items 를 함께 돌려준다.
  */
@@ -222,16 +222,14 @@ function doPost(e) {
       return jsonOut_({ ok: true, items: readItems_(sh), opinions: readOpinions_(), changed: changed, server_time: nowIso_() });
     }
 
-    // 한마디 — 익명이면 이름·PIN 없이, 이름으로 남기면 name+PIN 확인
+    // 한마디 — 로그인한 본인 이름으로만 남긴다 (익명 없음)
     if (action === 'add_opinion') {
       var otext = String(body.text == null ? '' : body.text).replace(/\s+/g, ' ').trim();
       if (!otext) return jsonOut_({ ok: false, error: 'empty_text', message: '내용을 적어 주세요.' });
       otext = otext.slice(0, OPINION_MAX);
       var oname = String(body.name || '').trim();
-      if (oname) {
-        if (ROSTER.indexOf(oname) === -1) return jsonOut_({ ok: false, error: 'unknown_name' });
-        if (!isAuthed_(oname, body.pin)) return jsonOut_({ ok: false, error: 'auth', message: 'PIN이 맞지 않아요.' });
-      }
+      if (ROSTER.indexOf(oname) === -1) return jsonOut_({ ok: false, error: 'unknown_name' });
+      if (!isAuthed_(oname, body.pin)) return jsonOut_({ ok: false, error: 'auth', message: 'PIN이 맞지 않아요.' });
       var osh = getOpinionSheet_();
       osh.appendRow([nowIso_(), otext, oname]);
       return jsonOut_({ ok: true, opinions: readOpinions_(), server_time: nowIso_() });
