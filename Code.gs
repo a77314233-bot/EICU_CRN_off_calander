@@ -61,7 +61,7 @@ function readItems_(sh) {
 
 /** YYYY-MM-DD 로 맞춘다. 시트가 날짜 서식이면 Date 로 들어온다. */
 function normalizeDate_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  if (v instanceof Date || Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
   var s = String(v || '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
   var m = s.match(/^(\d{4})[.\/](\d{1,2})[.\/](\d{1,2})$/);
@@ -72,7 +72,7 @@ function normalizeDate_(v) {
 }
 
 function toIso_(v) {
-  if (v instanceof Date) return v.toISOString();
+  if (v instanceof Date || Object.prototype.toString.call(v) === '[object Date]') return v.toISOString();
   var s = String(v || '').trim();
   return s;
 }
