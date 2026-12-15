@@ -22,6 +22,35 @@ var ROSTER = ['김영경', '구지영', '김락희', '정하림', '윤인선', '
 var HEADER = ['date', 'name', 'memo', 'updated_at'];
 var MEMO_MAX = 80;
 var LOCK_MS = 20000;
+var AUTH_KEY = 'EICU2027_PIN_HASHES_V1';
+var PIN_LEN = 4;
+
+/** PIN 해시 — name|pin 의 SHA-256 (16진수) */
+function hashPin_(name, pin) {
+  var raw = String(name) + '|' + String(pin);
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < bytes.length; i++) {
+    var b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i];
+    hex += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return hex;
+}
+
+/** 이름별 PIN 해시표 (Script Properties, 스크립트 소유자만 볼 수 있음) */
+function readAuth_() {
+  var raw = PropertiesService.getScriptProperties().getProperty(AUTH_KEY);
+  if (!raw) return {};
+  try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
+}
+
+function isAuthed_(name, pin) {
+  if (ROSTER.indexOf(name) === -1) return false;
+  var p = String(pin == null ? '' : pin).trim();
+  if (!new RegExp('^\\d{' + PIN_LEN + '}$').test(p)) return false;
+  var map = readAuth_();
+  return !!map[name] && map[name] === hashPin_(name, p);
+}
 
 /** 탭을 얻고, 비어 있으면 헤더를 채운다. */
 function getSheet_() {
@@ -113,9 +142,10 @@ function doGet(e) {
 }
 
 /**
- * POST — { action: 'toggle' | 'set_memo' | 'list', date, name, memo }
- * toggle   : 있으면 삭제, 없으면 추가
- * set_memo : 있으면 메모 수정, 없으면 메모와 함께 추가 ('' 이면 메모 비움)
+ * POST — { action: 'toggle' | 'set_memo' | 'login' | 'list', date, name, memo, pin }
+ * login    : name + PIN 이 맞는지 확인만 한다 (쓰기 없음)
+ * toggle   : 있으면 삭제, 없으면 추가 (본인 PIN 필요)
+ * set_memo : 있으면 메모 수정, 없으면 메모와 함께 추가 ('' 이면 메모 비움, 본인 PIN 필요)
  * 언제나 최신 전체 items 를 함께 돌려준다.
  */
 function doPost(e) {
@@ -137,7 +167,7 @@ function doPost(e) {
     }
 
     var action = String(body.action || 'list');
-    if (['list', 'toggle', 'set_memo'].indexOf(action) === -1) {
+    if (['list', 'login', 'toggle', 'set_memo'].indexOf(action) === -1) {
       return jsonOut_({ ok: false, error: 'bad_action' });
     }
     var sh = getSheet_();
@@ -147,8 +177,16 @@ function doPost(e) {
       return jsonOut_({ ok: true, items: readItems_(sh), changed: changed, server_time: nowIso_() });
     }
 
-    var date = normalizeDate_(body.date);
     var name = String(body.name || '').trim();
+
+    // 로그인 확인 — 이름 + PIN
+    if (action === 'login') {
+      if (ROSTER.indexOf(name) === -1) return jsonOut_({ ok: false, error: 'unknown_name' });
+      if (!isAuthed_(name, body.pin)) return jsonOut_({ ok: false, error: 'bad_pin', message: 'PIN이 맞지 않아요.' });
+      return jsonOut_({ ok: true, name: name, server_time: nowIso_() });
+    }
+
+    var date = normalizeDate_(body.date);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return jsonOut_({ ok: false, error: 'bad_date' });
     }
@@ -157,6 +195,10 @@ function doPost(e) {
     }
     if (ROSTER.indexOf(name) === -1) {
       return jsonOut_({ ok: false, error: 'unknown_name' });
+    }
+    // 쓰기는 본인 PIN 이 맞아야만 — 다른 사람 이름으로는 불가능
+    if (!isAuthed_(name, body.pin)) {
+      return jsonOut_({ ok: false, error: 'auth', message: 'PIN이 맞지 않아요.' });
     }
 
     var last = sh.getLastRow();
