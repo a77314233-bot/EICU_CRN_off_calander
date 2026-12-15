@@ -208,6 +208,21 @@
   .tog[aria-pressed="true"]{border-color:var(--c-fill);background:var(--c-bg)}
   .tog[aria-pressed="true"] .mark{background:var(--c-fill);border-color:var(--c-fill)}
   .mbtn{flex:0 0 auto;height:36px;padding:0 9px;border:1px solid var(--hair);border-radius:8px;font-size:11px;color:var(--ink2);background:#fff}
+  .mbtn.off{border-color:#E3C9CD;color:#9A3F53}
+  .rangebox{margin-top:16px;border-top:1px solid var(--hair2);padding-top:12px}
+  .rangebtn{display:block;width:100%;min-height:42px;padding:6px 10px;border:1px dashed var(--hair);border-radius:10px;background:#fff;font-size:12.5px;font-weight:700;color:var(--ink2)}
+  .rangebtn span{font-weight:500;color:var(--ink3);font-size:11px}
+  .rangeform{padding:10px;border:1px solid var(--hair);border-radius:10px;background:#FBFBF8}
+  .rangeform .rrow{display:flex;align-items:center;gap:5px}
+  .rangeform label{font-size:11px;color:var(--ink3);flex:0 0 auto}
+  .rangeform input[type="date"]{flex:1 1 0;min-width:0;height:36px;padding:0 5px;border:1px solid var(--hair);border-radius:8px;font:inherit;font-size:12px;background:#fff;color:var(--ink)}
+  .rangeform .rtilde{color:var(--ink3);flex:0 0 auto}
+  .rangeform #rgMemo{display:block;width:100%;height:36px;margin-top:6px;padding:0 10px;border:1px solid var(--hair);border-radius:8px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+  .rangeform .rerr{min-height:14px;font-size:11px;color:#9A3F53;margin-top:4px}
+  .rangeform .rbtns{display:flex;gap:6px;margin-top:2px}
+  .rangeform .rcancel{flex:0 0 auto;height:38px;padding:0 14px;border:1px solid var(--hair);border-radius:8px;background:#fff;font-size:12.5px;color:var(--ink2)}
+  .rangeform .rgo{flex:1 1 auto;height:38px;border-radius:8px;background:var(--accent);color:#fff;font-size:13px;font-weight:700}
+  .rangeform .rhint{font-size:10.5px;color:var(--ink3);line-height:1.45;margin-top:6px}
   .memoedit{display:flex;gap:6px;padding:2px 0 8px}
   .memoedit input{flex:1 1 auto;min-width:0;height:36px;padding:0 10px;border:1px solid var(--hair);border-radius:8px;font-size:13px;font-family:inherit;background:#fff;color:var(--ink)}
   .memoedit input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
@@ -311,7 +326,7 @@
   <section class="sec" id="noticeSec" style="margin-top:0">
     <div class="card notice">
       <span class="ntc-hd">📢 공지</span>
-      <p class="ntc-main">날짜 조율에 힘써 주세요! 💪</p>
+      <p class="ntc-main">서로 배려하는 EICU 시니어가 됩시다 💛<br>적극적 날짜 조율에 힘써주세요. 💪</p>
       <p class="ntc-sub">의견 있으시면 자유롭게 적어 주세요 — 익명도 OK! 😄</p>
       <div class="oplist" id="opList"></div>
       <form class="opform" id="opForm" autocomplete="off">
@@ -508,7 +523,8 @@ const state = {
   lastSync: null,
   queue: [],
   sending: false,
-  loading: false
+  loading: false,
+  rangeOpen: false
 };
 
 const $ = id => document.getElementById(id);
@@ -981,6 +997,7 @@ function renderOpinions(){
 /* ── 날짜 상세 시트 ─────────────────────────────────────── */
 function openDay(date){
   state.detailDate = date;
+  state.rangeOpen = false;
   const d = Number(date.slice(8, 10)), m = Number(date.slice(5, 7));
   const dow = new Date(YEAR, m - 1, d).getDay();
   const hol = HOLIDAYS[date];
@@ -1014,12 +1031,12 @@ function renderDayBody(){
       if (!p) return '';
       const mine = state.me === p.name;
       return '<div class="dayrow' + (mine ? '' : ' locked') + '" style="--c-ink:' + p.ink + ';--c-bg:' + p.bg + ';--c-fill:' + p.fill + '" data-row="' + esc(p.name) + '">' +
-        '<button class="tog" type="button" ' + (mine ? 'data-toggle="' + esc(p.name) + '"' : 'aria-disabled="true"') + ' aria-pressed="true">' +
+        '<button class="tog" type="button" ' + (mine ? 'data-memo="' + esc(p.name) + '"' : 'aria-disabled="true"') + ' aria-pressed="true">' +
         '<span class="nm">' + esc(p.name) + (mine ? '<span class="me-tag">나</span>' : '') + '</span>' +
         '<span class="mm">' + (it.memo ? esc(it.memo) : '메모 없음') + '</span>' +
         (it.created_at ? '<span class="when">' + fmtShort(it.created_at) + ' 등록</span>' : '') +
         '<span class="mark">✓</span></button>' +
-        (mine ? '<button class="mbtn" data-memo="' + esc(p.name) + '">메모</button>' : '') +
+        (mine ? '<button class="mbtn off" data-toggle="' + esc(p.name) + '">해제</button>' : '') +
         '</div>' +
         (mine ? '<div class="memoedit" data-memoedit="' + esc(p.name) + '" style="display:none">' +
         '<input type="text" maxlength="80" placeholder="이 날 메모 (예: 오전 반차)" value="' + esc(it.memo || '') + '">' +
@@ -1030,10 +1047,71 @@ function renderDayBody(){
     parts.push('<button class="day-add" type="button" data-dayadd="' + esc(state.me) + '">＋ 내 원티드 등록</button>');
   }
   parts.push('<p class="sh-note">' + (state.me
-    ? '<b>' + esc(state.me) + '</b> 님으로 로그인됨 · 신청한 사람만 보여요. 본인 줄만 해제·메모할 수 있어요.'
+    ? '<b>' + esc(state.me) + '</b> 님으로 로그인됨 · 신청한 사람만 보여요.<br>내 줄을 누르면 메모 · 오른쪽 <b>해제</b> 버튼은 신청 취소'
     : '이름을 누르고 PIN을 넣으면 본인 것만 등록·해제·메모할 수 있어요.') +
     '<br>메모는 80자까지 · 빈 메모로 저장하면 지워집니다.</p>');
+  if (state.me) parts.push(rangeHTML(date));
   $('shBody').innerHTML = parts.join('');
+}
+
+/* ── 기간으로 한 번에 등록 (2박 3일처럼) ─────────────────── */
+function rangeHTML(date){
+  if (!state.rangeOpen) {
+    return '<div class="rangebox"><button type="button" class="rangebtn" id="rangeBtn">📅 기간으로 한 번에 등록 <span>2박 3일처럼</span></button></div>';
+  }
+  return '<div class="rangebox"><div class="rangeform">' +
+    '<div class="rrow"><label for="rgStart">시작</label><input type="date" id="rgStart" value="' + date + '" min="2027-01-01" max="2027-12-31">' +
+    '<span class="rtilde">~</span>' +
+    '<label for="rgEnd">끝</label><input type="date" id="rgEnd" value="' + date + '" min="2027-01-01" max="2027-12-31"></div>' +
+    '<input type="text" id="rgMemo" maxlength="80" placeholder="사유 (예: 제주 여행 · 2박 3일)">' +
+    '<div class="rerr" id="rgErr"></div>' +
+    '<div class="rbtns"><button type="button" class="rcancel" id="rgCancel">닫기</button><button type="button" class="rgo" id="rgGo">기간 등록</button></div>' +
+    '<div class="rhint">그 기간의 모든 날에 같은 사유로 내 원티드를 올려요. 이미 올린 날은 사유만 바뀌어요.</div>' +
+    '</div></div>';
+}
+function submitRange(){
+  const s = $('rgStart').value, e = $('rgEnd').value;
+  const memo = $('rgMemo').value.trim().slice(0, 80);
+  const err = $('rgErr');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) { err.textContent = '날짜를 골라 주세요.'; return; }
+  if (s.slice(0, 4) !== '2027' || e.slice(0, 4) !== '2027') { err.textContent = '2027년 안에서만 고를 수 있어요.'; return; }
+  if (s > e) { err.textContent = '시작일이 끝일보다 늦어요.'; return; }
+  const dates = [];
+  const cur = new Date(s + 'T00:00:00');
+  const last = new Date(e + 'T00:00:00');
+  while (cur <= last) {
+    dates.push(dstr(cur.getFullYear(), cur.getMonth() + 1, cur.getDate()));
+    if (dates.length > 60) { err.textContent = '한 번에 60일까지 가능해요.'; return; }
+    cur.setDate(cur.getDate() + 1);
+  }
+  state.rangeOpen = false;
+  addRange(dates, memo);
+}
+function addRange(dates, memo){
+  const me = state.me;
+  const nowIso = new Date().toISOString();
+  let touched = 0;
+  dates.forEach(d => {
+    const i = state.items.findIndex(it => it.date === d && it.name === me);
+    if (i >= 0) {
+      if (memo && state.items[i].memo !== memo) {
+        state.items[i] = Object.assign({}, state.items[i], { memo: memo, updated_at: nowIso });
+        if (API_URL) state.queue.push({ action: 'set_memo', date: d, name: me, memo: memo, pin: state.pin });
+        touched++;
+      }
+    } else {
+      state.items.push({ date: d, name: me, memo: memo, updated_at: nowIso, created_at: nowIso });
+      if (API_URL) state.queue.push(memo
+        ? { action: 'set_memo', date: d, name: me, memo: memo, pin: state.pin }
+        : { action: 'toggle', date: d, name: me, pin: state.pin });
+      touched++;
+    }
+  });
+  state.items = normalize(state.items);
+  if (!API_URL) writeLocal(); else drainQueue();
+  renderBoard();
+  renderDayBody();
+  toast(touched ? me + ' · ' + dates.length + '일 기간 등록' : '이미 등록된 날이에요');
 }
 
 /* ── 시트/토스트 동작 ───────────────────────────────────── */
@@ -1213,6 +1291,12 @@ $('shBody').addEventListener('click', e => {
   }
   const t = e.target.closest('[data-toggle]');
   if (t) { toggle(state.detailDate, t.dataset.toggle); return; }
+  const rbtn = e.target.closest('#rangeBtn');
+  if (rbtn) { state.rangeOpen = true; renderDayBody(); return; }
+  const rcan = e.target.closest('#rgCancel');
+  if (rcan) { state.rangeOpen = false; renderDayBody(); return; }
+  const rgo = e.target.closest('#rgGo');
+  if (rgo) { submitRange(); return; }
   const add = e.target.closest('[data-dayadd]');
   if (add) { toggle(state.detailDate, add.dataset.dayadd); return; }
   const mb = e.target.closest('[data-memo]');
