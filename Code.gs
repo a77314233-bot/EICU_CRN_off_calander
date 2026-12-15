@@ -25,6 +25,9 @@ var LOCK_MS = 8000;
 var ADMIN_NAME = '정하림';
 var AUTH_KEY = 'EICU2027_PIN_HASHES_V1';
 var PIN_LEN = 4;
+var OPINION_SHEET = '의견';
+var OPINION_MAX = 200;
+var OPINION_HEADER = ['time', 'text'];
 
 /** PIN 해시 — name|pin 의 SHA-256 (16진수) */
 function hashPin_(name, pin) {
@@ -93,6 +96,35 @@ function readItems_(sh) {
   return out;
 }
 
+/** '의견' 탭 — 익명 한마디. 없으면 만든다. */
+function getOpinionSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(OPINION_SHEET);
+  if (!sh) sh = ss.insertSheet(OPINION_SHEET);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, OPINION_HEADER.length).setValues([OPINION_HEADER]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/** '의견' 탭의 익명 한마디를 시간순으로 읽는다. */
+function readOpinions_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(OPINION_SHEET);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(2, 1, last - 1, OPINION_HEADER.length).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var text = String(values[i][1] == null ? '' : values[i][1]).trim();
+    if (!text) continue;
+    out.push({ time: toIso_(values[i][0]), text: text });
+  }
+  return out;
+}
+
 /** YYYY-MM-DD 로 맞춘다. 시트가 날짜 서식이면 Date 로 들어온다. */
 function normalizeDate_(v) {
   if (v instanceof Date || Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
@@ -136,21 +168,24 @@ function jsonOut_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-/** GET — 전체 목록 */
+/** GET — 전체 목록 + 익명 한마디 */
 function doGet(e) {
   try {
     var sh = getSheet_();
-    return jsonOut_({ ok: true, items: readItems_(sh), server_time: nowIso_() });
+    var ops = [];
+    try { ops = readOpinions_(); } catch (err2) { ops = []; }
+    return jsonOut_({ ok: true, items: readItems_(sh), opinions: ops, server_time: nowIso_() });
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
   }
 }
 
 /**
- * POST — { action: 'toggle' | 'set_memo' | 'login' | 'list', date, name, memo, pin }
- * login    : name + PIN 이 맞는지 확인만 한다 (쓰기 없음)
- * toggle   : 있으면 삭제, 없으면 추가 (본인 PIN 필요)
- * set_memo : 있으면 메모 수정, 없으면 메모와 함께 추가 ('' 이면 메모 비움, 본인 PIN 필요)
+ * POST — { action: 'toggle' | 'set_memo' | 'login' | 'list' | 'add_opinion', date, name, memo, pin, text }
+ * login       : name + PIN 이 맞는지 확인만 한다 (쓰기 없음)
+ * toggle      : 있으면 삭제, 없으면 추가 (본인 PIN 필요)
+ * set_memo    : 있으면 메모 수정, 없으면 메모와 함께 추가 ('' 이면 메모 비움, 본인 PIN 필요)
+ * add_opinion : 익명 한마디 추가 (PIN 필요 없음)
  * 언제나 최신 전체 items 를 함께 돌려준다.
  */
 function doPost(e) {
@@ -172,14 +207,24 @@ function doPost(e) {
     }
 
     var action = String(body.action || 'list');
-    if (['list', 'login', 'change_pin', 'reset_pin', 'toggle', 'set_memo'].indexOf(action) === -1) {
+    if (['list', 'login', 'change_pin', 'reset_pin', 'toggle', 'set_memo', 'add_opinion'].indexOf(action) === -1) {
       return jsonOut_({ ok: false, error: 'bad_action' });
     }
     var sh = getSheet_();
     var changed = 'none';
 
     if (action === 'list') {
-      return jsonOut_({ ok: true, items: readItems_(sh), changed: changed, server_time: nowIso_() });
+      return jsonOut_({ ok: true, items: readItems_(sh), opinions: readOpinions_(), changed: changed, server_time: nowIso_() });
+    }
+
+    // 익명 한마디 — 이름·PIN 없이 누구나
+    if (action === 'add_opinion') {
+      var otext = String(body.text == null ? '' : body.text).replace(/\s+/g, ' ').trim();
+      if (!otext) return jsonOut_({ ok: false, error: 'empty_text', message: '내용을 적어 주세요.' });
+      otext = otext.slice(0, OPINION_MAX);
+      var osh = getOpinionSheet_();
+      osh.appendRow([nowIso_(), otext]);
+      return jsonOut_({ ok: true, opinions: readOpinions_(), server_time: nowIso_() });
     }
 
     var name = String(body.name || '').trim();

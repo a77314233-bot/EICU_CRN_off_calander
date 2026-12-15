@@ -244,6 +244,23 @@
   .pin-btns .ghost{border:1px solid var(--hair);background:#fff;color:var(--ink2)}
   .pin-btns .primary{background:var(--accent);color:#fff}
 
+  /* ── 공지 + 익명 한마디 ───────────────────────────────── */
+  .notice{padding:13px 14px;background:linear-gradient(180deg,#F3FAF6 0%,#FFFFFF 70%);border-color:#D5E7DF}
+  .ntc-hd{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;letter-spacing:.03em;color:#2F5F55;background:var(--accent-bg);border:1px solid #D3E5DF;border-radius:999px;padding:2px 9px}
+  .ntc-main{margin:9px 0 0;font-size:16.5px;font-weight:800;letter-spacing:-.02em}
+  .ntc-sub{margin:2px 0 0;font-size:12.5px;color:var(--ink2)}
+  .oplist{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+  .oplist:empty{display:none}
+  .opitem{padding:7px 10px;border-radius:9px;background:#FBFBF8;border:1px solid var(--hair2)}
+  .opitem .optx{font-size:13px;line-height:1.45;word-break:break-word;white-space:pre-wrap}
+  .opitem .opwhen{display:block;margin-top:2px;font-size:10.5px;color:var(--ink3)}
+  .opmore{font-size:10.5px;color:var(--ink3);text-align:center}
+  .opform{display:flex;gap:6px;margin-top:10px}
+  .opform input{flex:1 1 auto;min-width:0;height:38px;padding:0 11px;border:1px solid var(--hair);border-radius:9px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink)}
+  .opform input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+  .opform button{flex:0 0 auto;height:38px;padding:0 14px;border-radius:9px;background:var(--accent);color:#fff;font-size:13px;font-weight:700}
+  .opform button:disabled{opacity:.5}
+
   /* ── 토스트 ──────────────────────────────────────────── */
   .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,14px);z-index:60;background:#23282B;color:#fff;font-size:12.5px;padding:9px 14px;border-radius:999px;max-width:calc(100vw - 32px);text-align:center;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;box-shadow:0 6px 20px rgba(0,0,0,.22)}
   .toast[data-on="1"]{opacity:1;transform:translate(-50%,0)}
@@ -289,6 +306,20 @@
 </header>
 
 <main class="wrap">
+
+  <!-- 공지 + 한마디 -->
+  <section class="sec" id="noticeSec" style="margin-top:0">
+    <div class="card notice">
+      <span class="ntc-hd">📢 공지</span>
+      <p class="ntc-main">날짜 조율에 힘써 주세요! 💪</p>
+      <p class="ntc-sub">의견 있으시면 자유롭게 적어 주세요 — 익명도 OK! 😄</p>
+      <div class="oplist" id="opList"></div>
+      <form class="opform" id="opForm" autocomplete="off">
+        <input id="opInput" type="text" maxlength="200" placeholder="익명으로 한마디 (200자까지)" aria-label="익명 한마디">
+        <button type="submit" id="opSubmit">남기기</button>
+      </form>
+    </div>
+  </section>
 
   <!-- 내 이름 -->
   <section class="sec" id="meSec">
@@ -462,11 +493,13 @@ const HOLIDAYS = {
 const LS_ITEMS = 'eicu2027.items.v1';
 const LS_ME = 'eicu2027.me.v1';           // 예전 이름 선택(잠금 없음) — 더 이상 쓰지 않음
 const LS_AUTH = 'eicu2027.auth.v1';
+const LS_OPS = 'eicu2027.opinions.v1';
 const DOW_KO = ['일','월','화','수','목','금','토'];
 
 const today = new Date();
 const state = {
   items: [],
+  opinions: [],
   me: null,
   pin: null,
   month: (today.getFullYear() === YEAR) ? today.getMonth() + 1 : 1,
@@ -499,6 +532,10 @@ function normalize(items){
   });
   out.sort((a, b) => a.date === b.date ? NAMES.indexOf(a.name) - NAMES.indexOf(b.name) : (a.date < b.date ? -1 : 1));
   return out;
+}
+function normalizeOpinions(list){
+  return (list || []).filter(o => o && o.text).map(o => ({ time: String(o.time || ''), text: String(o.text).slice(0, 200) }))
+    .sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
 }
 function readLocal(){
   try { return normalize(JSON.parse(localStorage.getItem(LS_ITEMS) || '[]')); }
@@ -578,6 +615,7 @@ async function apiPost(payload){
 async function load(manual){
   if (!API_URL) {
     state.items = readLocal();
+    try { state.opinions = normalizeOpinions(JSON.parse(localStorage.getItem(LS_OPS) || '[]')); } catch (e) {}
     setSync('local');
     renderAll();
     return;
@@ -592,6 +630,9 @@ async function load(manual){
     const next = normalize(j.items);
     const changed = JSON.stringify(next) !== JSON.stringify(state.items);
     state.items = next;
+    const nextOps = normalizeOpinions(j.opinions);
+    const opsChanged = JSON.stringify(nextOps) !== JSON.stringify(state.opinions);
+    state.opinions = nextOps;
     state.lastSync = new Date();
     setSync('ok');
     if (changed) {
@@ -600,6 +641,7 @@ async function load(manual){
     } else {
       renderFoot();
     }
+    if (opsChanged) renderOpinions();
     if (manual) toast(changed ? '새 기록을 불러왔어요' : '최신 상태예요');
   } catch (e) {
     setSync('error');
@@ -809,6 +851,7 @@ function renderAll(){
   renderCalendar(idx);
   renderYear(idx);
   renderFoot();
+  renderOpinions();
 }
 
 function renderBoard(){
@@ -924,6 +967,17 @@ function renderFoot(){
     '<br>2027년 공휴일·대체공휴일은 2027년 월력요항 기준입니다.';
 }
 
+function renderOpinions(){
+  const box = $('opList');
+  if (!box) return;
+  if (!state.opinions.length) { box.innerHTML = ''; return; }
+  const list = state.opinions.slice().reverse();
+  box.innerHTML = list.slice(0, 30).map(o =>
+    '<div class="opitem"><div class="optx">' + esc(o.text) + '</div>' +
+    (o.time ? '<span class="opwhen">' + fmtShort(o.time) + '</span>' : '') + '</div>').join('') +
+    (list.length > 30 ? '<div class="opmore">…외 ' + (list.length - 30) + '개</div>' : '');
+}
+
 /* ── 날짜 상세 시트 ─────────────────────────────────────── */
 function openDay(date){
   state.detailDate = date;
@@ -947,11 +1001,15 @@ function renderDayBody(){
   const date = state.detailDate;
   if (!date) return;
   const list = state.items.filter(it => it.date === date);
+  // 남의 신청 메모를 먼저(먼저 등록한 순), 내 줄은 맨 아래
+  const byCreated = (a, b) => String(a.created_at || a.updated_at || '').localeCompare(String(b.created_at || b.updated_at || ''));
+  const mine = state.me ? list.find(it => it.name === state.me) : null;
+  const ordered = list.filter(it => !mine || it.name !== state.me).sort(byCreated).concat(mine ? [mine] : []);
   const parts = [];
-  if (!list.length) {
+  if (!ordered.length) {
     parts.push('<div class="empty-note">아직 원티드를 신청한 사람이 없어요.</div>');
   } else {
-    parts.push(list.map(it => {
+    parts.push(ordered.map(it => {
       const p = P[it.name];
       if (!p) return '';
       const mine = state.me === p.name;
@@ -968,7 +1026,7 @@ function renderDayBody(){
         '<button data-memosave="' + esc(p.name) + '">저장</button></div>' : '');
     }).join(''));
   }
-  if (state.me && !list.some(it => it.name === state.me)) {
+  if (state.me && !mine) {
     parts.push('<button class="day-add" type="button" data-dayadd="' + esc(state.me) + '">＋ 내 원티드 등록</button>');
   }
   parts.push('<p class="sh-note">' + (state.me
@@ -1199,6 +1257,33 @@ let wasWide = isWide();
 window.addEventListener('resize', () => {
   const w = isWide();
   if (w !== wasWide) { wasWide = w; renderCalendar(); }
+});
+
+/* 공지 · 익명 한마디 */
+$('opForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const inp = $('opInput');
+  const text = inp.value.trim();
+  if (!text) { toast('내용을 적어 주세요'); return; }
+  const btn = $('opSubmit');
+  btn.disabled = true;
+  try {
+    if (API_URL) {
+      const j = await apiPost({ action: 'add_opinion', text: text });
+      state.opinions = normalizeOpinions(j.opinions);
+    } else {
+      state.opinions = normalizeOpinions(state.opinions.concat([{ time: new Date().toISOString(), text: text.slice(0, 200) }]));
+      try { localStorage.setItem(LS_OPS, JSON.stringify(state.opinions)); } catch (e2) {}
+    }
+    renderOpinions();
+    inp.value = '';
+    inp.blur();
+    toast('한마디를 남겼어요');
+  } catch (err) {
+    toast('남기지 못했어요. 잠시 뒤 다시 시도해 주세요.', true);
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 /* CSV 내보내기 */
