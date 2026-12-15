@@ -9,7 +9,8 @@
 | 파일 | 역할 |
 | --- | --- |
 | `index.html` | 화면 전체(달력·현황판·연간 보기). 이 파일 하나로 동작합니다. |
-| `Code.gs` | 저장소. 구글 시트를 읽고 쓰는 Apps Script 웹앱 코드. |
+| `Code.gs` | 저장소. 구글 시트를 읽고 쓰는 Apps Script 웹앱 코드(시트에 붙는 바운드 스크립트용). |
+| `Code_standalone.gs` | 독립 Apps Script 프로젝트용(시트 ID를 코드에 넣어 `openById`로 엶) — **현재 배포본**. |
 | `_check/` | 검증 스크립트와 스크린샷 (로컬 작업 폴더에만 있고 저장소에는 올리지 않음) |
 | `off-wanted-2027.csv` | 시트를 직접 만들 때 붙여넣을 헤더 CSV |
 
@@ -34,15 +35,15 @@ gog sheets update <시트ID> "<첫 탭 이름>!A1:D1" --values-json '[["date","n
 `Code.gs`의 `getSheet_()`가 시트가 비어 있으면 헤더를 스스로 채우므로
 빈 스프레드시트만 만들어 두어도 됩니다.
 
-## 2. Apps Script 배포
+## 2. Apps Script 배포 (완료 · 2026-12-16)
 
-1. 시트에서 **확장 프로그램 → Apps Script**
-2. `Code.gs` 내용을 통째로 붙여넣고 저장
-3. (선택) `setupSheet` 한 번 실행 → 권한 승인 → 헤더 확인
-4. **배포 → 새 배포 → 웹 앱**
-   - 실행 계정: **나**
-   - 액세스 권한: **전체 공개(Anyone)** ← 7명이 함께 쓰려면 필수
-5. 나온 웹 앱 URL(`https://script.google.com/macros/s/…/exec`)을 복사
+`2027 EICU 시니어 오프 원티드 API`라는 **독립 Apps Script 프로젝트**로 배포했습니다.
+`Code_standalone.gs`(시트 ID 내장)를 넣었고, 실행 계정은 나(a77314233@gmail.com), 액세스 권한은 **모든 사용자**입니다.
+
+- 웹 앱 URL: `https://script.google.com/macros/s/AKfycbwUj7O3AdlTcG4vkTD14P74cZRE1UKu6vNfd6j0gLbVaTpzKufw4JPMmsaQsN06xvwp5g/exec`
+- 이 주소는 `index.html`의 `API_URL`에 들어 있습니다.
+- 고칠 때: script.google.com → `2027 EICU 시니어 오프 원티드 API` → 코드 수정 → **배포 → 배포 관리 → 수정(연필) → 새 버전**.
+- ⚠️ Chrome에 구글 계정이 여러 개 로그인돼 있으면 시트의 **확장 프로그램 → Apps Script**나 웹 앱 주소가 `/u/1/`로 바뀌면서 "현재 파일을 열 수 없습니다"가 뜹니다. 그때는 시크릿 창에서 열거나 주소에서 `/u/1`을 지우세요. (그래서 바운드 대신 독립 프로젝트로 배포했습니다.)
 
 ## 3. 페이지에 URL 넣기
 

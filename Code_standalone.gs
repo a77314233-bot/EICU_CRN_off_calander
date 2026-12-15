@@ -1,0 +1,210 @@
+/**
+ * 2027 EICU 시니어 오프 원티드 — Google Apps Script 백엔드
+ * ---------------------------------------------------------
+ * 저장소: 스프레드시트 첫 번째 탭
+ *   A: date (YYYY-MM-DD) | B: name | C: memo | D: updated_at (ISO)
+ *
+ * 사용법
+ *  1) 구글 시트 "2027 EICU 시니어 오프 원티드" 를 연다.
+ *  2) 확장 프로그램 → Apps Script → 이 파일 내용을 통째로 붙여넣고 저장.
+ *  3) 배포 → 새 배포 → 웹 앱
+ *       · 실행 계정: 나
+ *       · 액세스 권한: 전체 공개(Anyone)   ← 7명이 함께 쓰려면 반드시 "Anyone"
+ *     → 배포 후 나오는 웹 앱 URL(.../exec)을 복사.
+ *  4) index.html 의  const API_URL = "";  안에 그 URL을 붙여넣는다.
+ *
+ * 프런트는 CORS preflight 를 피하려고 Content-Type: text/plain 으로 POST 한다.
+ */
+
+var SHEET_ID = '1Ze6DnqGth2recT7ru0tTeyo7JDDSOTxZiDznbQ6iRMk';
+var SHEET_NAME = '';                 // 비우면 첫 번째 탭 사용
+var TZ = 'Asia/Seoul';
+var ROSTER = ['김영경', '구지영', '김락희', '정하림', '윤인선', '정도연', '임찬미'];
+var HEADER = ['date', 'name', 'memo', 'updated_at'];
+var MEMO_MAX = 80;
+var LOCK_MS = 20000;
+
+/** 탭을 얻고, 비어 있으면 헤더를 채운다. */
+function getSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = (SHEET_NAME && ss.getSheetByName(SHEET_NAME)) || ss.getSheets()[0];
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, HEADER.length).setValues([HEADER]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/** 시트 전체를 items 배열로 읽는다. */
+function readItems_(sh) {
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(2, 1, last - 1, HEADER.length).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    var date = normalizeDate_(row[0]);
+    var name = String(row[1] || '').trim();
+    if (!date || !name) continue;
+    out.push({
+      date: date,
+      name: name,
+      memo: String(row[2] || ''),
+      updated_at: toIso_(row[3])
+    });
+  }
+  out.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return ROSTER.indexOf(a.name) - ROSTER.indexOf(b.name);
+  });
+  return out;
+}
+
+/** YYYY-MM-DD 로 맞춘다. 시트가 날짜 서식이면 Date 로 들어온다. */
+function normalizeDate_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  var s = String(v || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  var m = s.match(/^(\d{4})[.\/](\d{1,2})[.\/](\d{1,2})$/);
+  if (m) {
+    return m[1] + '-' + pad2_(m[2]) + '-' + pad2_(m[3]);
+  }
+  return '';
+}
+
+function toIso_(v) {
+  if (v instanceof Date) return v.toISOString();
+  var s = String(v || '').trim();
+  return s;
+}
+
+function pad2_(n) {
+  n = String(n);
+  return n.length < 2 ? '0' + n : n;
+}
+
+function nowIso_() {
+  return new Date().toISOString();
+}
+
+/** 해당 (date, name) 행의 시트 행 번호(1-based). 없으면 -1. */
+function findRow_(values, date, name) {
+  for (var i = 0; i < values.length; i++) {
+    if (normalizeDate_(values[i][0]) === date && String(values[i][1] || '').trim() === name) {
+      return i + 2; // 헤더 한 줄 건너뛰기
+    }
+  }
+  return -1;
+}
+
+function jsonOut_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/** GET — 전체 목록 */
+function doGet(e) {
+  try {
+    var sh = getSheet_();
+    return jsonOut_({ ok: true, items: readItems_(sh), server_time: nowIso_() });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+/**
+ * POST — { action: 'toggle' | 'set_memo' | 'list', date, name, memo }
+ * toggle   : 있으면 삭제, 없으면 추가
+ * set_memo : 있으면 메모 수정, 없으면 메모와 함께 추가 ('' 이면 메모 비움)
+ * 언제나 최신 전체 items 를 함께 돌려준다.
+ */
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  var locked = false;
+  try {
+    locked = lock.tryLock(LOCK_MS);
+    if (!locked) {
+      return jsonOut_({ ok: false, error: 'lock_timeout', message: '다른 사람이 저장 중입니다. 잠시 뒤 다시 시도해 주세요.' });
+    }
+
+    var body = {};
+    if (e && e.postData && e.postData.contents) {
+      try {
+        body = JSON.parse(e.postData.contents);
+      } catch (err) {
+        return jsonOut_({ ok: false, error: 'bad_json' });
+      }
+    }
+
+    var action = String(body.action || 'list');
+    if (['list', 'toggle', 'set_memo'].indexOf(action) === -1) {
+      return jsonOut_({ ok: false, error: 'bad_action' });
+    }
+    var sh = getSheet_();
+    var changed = 'none';
+
+    if (action === 'list') {
+      return jsonOut_({ ok: true, items: readItems_(sh), changed: changed, server_time: nowIso_() });
+    }
+
+    var date = normalizeDate_(body.date);
+    var name = String(body.name || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return jsonOut_({ ok: false, error: 'bad_date' });
+    }
+    if (date.indexOf('2027-') !== 0) {
+      return jsonOut_({ ok: false, error: 'out_of_year' });
+    }
+    if (ROSTER.indexOf(name) === -1) {
+      return jsonOut_({ ok: false, error: 'unknown_name' });
+    }
+
+    var last = sh.getLastRow();
+    var values = last >= 2 ? sh.getRange(2, 1, last - 1, HEADER.length).getValues() : [];
+    var rowIndex = findRow_(values, date, name);
+    var memo = String(body.memo == null ? '' : body.memo).slice(0, MEMO_MAX);
+
+    if (action === 'toggle') {
+      if (rowIndex > 0) {
+        sh.deleteRow(rowIndex);
+        changed = 'removed';
+      } else {
+        sh.appendRow([date, name, memo, nowIso_()]);
+        changed = 'added';
+      }
+    } else { // set_memo
+      if (rowIndex > 0) {
+        sh.getRange(rowIndex, 3).setValue(memo);
+        sh.getRange(rowIndex, 4).setValue(nowIso_());
+        changed = 'memo_updated';
+      } else {
+        sh.appendRow([date, name, memo, nowIso_()]);
+        changed = 'added';
+      }
+    }
+
+    return jsonOut_({
+      ok: true,
+      changed: changed,
+      date: date,
+      name: name,
+      items: readItems_(sh),
+      server_time: nowIso_()
+    });
+  } catch (err) {
+    return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
+  } finally {
+    if (locked) {
+      try { lock.releaseLock(); } catch (err2) {}
+    }
+  }
+}
+
+/** 편의: 시트 헤더를 강제로 맞추고 싶을 때 Apps Script 편집기에서 한 번 실행. */
+function setupSheet() {
+  var sh = getSheet_();
+  sh.getRange(1, 1, 1, HEADER.length).setValues([HEADER]);
+  sh.setFrozenRows(1);
+  SpreadsheetApp.openById(SHEET_ID).toast('헤더를 확인했습니다.', '2027 오프 원티드', 5);
+}
