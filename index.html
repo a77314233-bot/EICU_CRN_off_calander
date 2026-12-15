@@ -269,9 +269,12 @@
   .ntc-sub{margin:2px 0 0;font-size:12.5px;color:var(--ink2)}
   .oplist{margin-top:10px;display:flex;flex-direction:column;gap:6px}
   .oplist:empty{display:none}
-  .opitem{padding:7px 10px;border-radius:9px;background:#FBFBF8;border:1px solid var(--hair2)}
+  .opitem{display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border-radius:9px;background:#FBFBF8;border:1px solid var(--hair2)}
+  .opitem .opbody{flex:1 1 auto;min-width:0}
   .opitem .optx{font-size:13px;line-height:1.45;word-break:break-word;white-space:pre-wrap}
   .opitem .opwhen{display:block;margin-top:2px;font-size:10.5px;color:var(--ink3)}
+  .opdel{flex:0 0 auto;width:24px;height:24px;margin:0 -4px 0 0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--ink3);font-size:12px;line-height:1;cursor:pointer}
+  .opdel:active{background:var(--hair2)}
   .opmore{font-size:10.5px;color:var(--ink3);text-align:center}
   .opform{display:flex;gap:6px;margin-top:10px}
   .opform input{flex:1 1 auto;min-width:0;height:38px;padding:0 11px;border:1px solid var(--hair);border-radius:9px;font:inherit;font-size:13.5px;background:#fff;color:var(--ink)}
@@ -367,6 +370,21 @@
     </div>
   </section>
 
+  <!-- 연간 전체 -->
+  <section class="sec" id="yearSec" style="margin-top:14px">
+    <div class="sec-hd">
+      <h2>연간 전체</h2>
+      <span class="hint">가로축 1~12월 · 인원별 일수</span>
+    </div>
+    <div class="card yearview">
+      <div class="ysec">
+        <div class="tablewrap">
+          <table id="yearTable"></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- 월 선택 -->
   <div class="mtabs" id="mtabs" aria-label="월 선택" style="margin-top:14px"></div>
 
@@ -383,21 +401,6 @@
       <div class="cal-foot">
         <span class="l" id="calFootL">날짜를 누르면 그 날 신청자·사유를 봐요</span>
         <button class="btn" id="openDayBtn">날짜 상세</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- 연간 전체 -->
-  <section class="sec" id="yearSec" style="margin-top:22px">
-    <div class="sec-hd">
-      <h2>연간 전체</h2>
-      <span class="hint">가로축 1~12월 · 인원별 일수</span>
-    </div>
-    <div class="card yearview">
-      <div class="ysec">
-        <div class="tablewrap">
-          <table id="yearTable"></table>
-        </div>
       </div>
     </div>
   </section>
@@ -1027,10 +1030,13 @@ function renderOpinions(){
   const box = $('opList');
   if (!box) return;
   if (!state.opinions.length) { box.innerHTML = ''; return; }
+  const admin = state.me === ADMIN_NAME;
   const list = state.opinions.slice().reverse();
   box.innerHTML = list.slice(0, 30).map(o =>
-    '<div class="opitem"><div class="optx">' + esc(o.text) + '</div>' +
-    (o.time ? '<span class="opwhen">' + fmtShort(o.time) + '</span>' : '') + '</div>').join('') +
+    '<div class="opitem"><div class="opbody"><div class="optx">' + esc(o.text) + '</div>' +
+    (o.time ? '<span class="opwhen">' + fmtShort(o.time) + '</span>' : '') + '</div>' +
+    (admin ? '<button class="opdel" type="button" data-optime="' + esc(o.time) + '" data-optext="' + esc(o.text) + '" aria-label="한마디 지우기" title="한마디 지우기">✕</button>' : '') +
+    '</div>').join('') +
     (list.length > 30 ? '<div class="opmore">…외 ' + (list.length - 30) + '개</div>' : '');
 }
 
@@ -1391,6 +1397,31 @@ $('csvBtn').addEventListener('click', () => {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   toast('CSV 파일을 내려받았습니다 (' + state.items.length + '건)');
+});
+
+/* 익명 한마디 삭제 — 관리자(정하림)만 */
+$('opList').addEventListener('click', async e => {
+  const btn = e.target.closest ? e.target.closest('.opdel') : null;
+  if (!btn) return;
+  if (state.me !== ADMIN_NAME || !state.pin) return;
+  const otime = btn.dataset.optime || '';
+  const otext = btn.dataset.optext || '';
+  if (!window.confirm('이 한마디를 지울까요?\n\n' + otext)) return;
+  btn.disabled = true;
+  try {
+    if (API_URL) {
+      const j = await apiPost({ action: 'delete_opinion', name: state.me, pin: state.pin, time: otime, text: otext });
+      state.opinions = normalizeOpinions(j.opinions);
+    } else {
+      state.opinions = state.opinions.filter(o => !(o.text === otext && (!otime || o.time === otime)));
+      try { localStorage.setItem(LS_OPS, JSON.stringify(state.opinions)); } catch (e2) {}
+    }
+    renderOpinions();
+    toast('한마디를 지웠어요');
+  } catch (err) {
+    btn.disabled = false;
+    toast('지우지 못했어요. 잠시 뒤 다시 시도해 주세요.', true);
+  }
 });
 
 /* ── 시작 ───────────────────────────────────────────────── */

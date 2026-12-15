@@ -181,11 +181,12 @@ function doGet(e) {
 }
 
 /**
- * POST — { action: 'toggle' | 'set_memo' | 'login' | 'list' | 'add_opinion', date, name, memo, pin, text }
+ * POST — { action: 'toggle' | 'set_memo' | 'login' | 'list' | 'add_opinion' | 'delete_opinion', date, name, memo, pin, text, time }
  * login       : name + PIN 이 맞는지 확인만 한다 (쓰기 없음)
  * toggle      : 있으면 삭제, 없으면 추가 (본인 PIN 필요)
  * set_memo    : 있으면 메모 수정, 없으면 메모와 함께 추가 ('' 이면 메모 비움, 본인 PIN 필요)
  * add_opinion : 익명 한마디 추가 (PIN 필요 없음)
+ * delete_opinion : 익명 한마디 삭제 (관리자 정하림 PIN 필요)
  * 언제나 최신 전체 items 를 함께 돌려준다.
  */
 function doPost(e) {
@@ -207,7 +208,7 @@ function doPost(e) {
     }
 
     var action = String(body.action || 'list');
-    if (['list', 'login', 'change_pin', 'reset_pin', 'toggle', 'set_memo', 'add_opinion'].indexOf(action) === -1) {
+    if (['list', 'login', 'change_pin', 'reset_pin', 'toggle', 'set_memo', 'add_opinion', 'delete_opinion'].indexOf(action) === -1) {
       return jsonOut_({ ok: false, error: 'bad_action' });
     }
     var sh = getSheet_();
@@ -234,6 +235,28 @@ function doPost(e) {
       if (ROSTER.indexOf(name) === -1) return jsonOut_({ ok: false, error: 'unknown_name' });
       if (!isAuthed_(name, body.pin)) return jsonOut_({ ok: false, error: 'bad_pin', message: 'PIN이 맞지 않아요.' });
       return jsonOut_({ ok: true, name: name, server_time: nowIso_() });
+    }
+
+    // 익명 한마디 삭제 — 관리자(정하림)만
+    if (action === 'delete_opinion') {
+      if (name !== ADMIN_NAME) return jsonOut_({ ok: false, error: 'forbidden' });
+      if (!isAuthed_(name, body.pin)) return jsonOut_({ ok: false, error: 'auth', message: 'PIN이 맞지 않아요.' });
+      var dsh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(OPINION_SHEET);
+      var dtime = String(body.time || '').trim();
+      var dtext = String(body.text || '').trim();
+      var dremoved = false;
+      if (dsh && dtext) {
+        var dlast = dsh.getLastRow();
+        if (dlast >= 2) {
+          var dvals = dsh.getRange(2, 1, dlast - 1, OPINION_HEADER.length).getValues();
+          for (var di = dvals.length - 1; di >= 0; di--) {
+            var rtext = String(dvals[di][1] == null ? '' : dvals[di][1]).trim();
+            var rtime = toIso_(dvals[di][0]);
+            if (rtext === dtext && (!dtime || rtime === dtime)) { dsh.deleteRow(di + 2); dremoved = true; break; }
+          }
+        }
+      }
+      return jsonOut_({ ok: true, removed: dremoved, opinions: readOpinions_(), server_time: nowIso_() });
     }
 
     // 본인 PIN 바꾸기 — 현재 PIN이 맞아야 새 PIN으로 바꿔 준다
