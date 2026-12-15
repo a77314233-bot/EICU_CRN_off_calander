@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#FAFAF8">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>EICU 시니어 원티드 현황판 (2027년)</title>
+<title>EICU 시니어 일정 공유판</title>
 <style>
   :root{
     --paper:#F7F7F4;
@@ -340,7 +340,7 @@
     </div>
   </div>
   <p class="eyebrow">(2027)</p>
-  <h1>EICU 시니어 원티드 현황판</h1>
+  <h1>EICU 시니어 일정 공유판</h1>
 </header>
 
 <main class="wrap">
@@ -400,14 +400,14 @@
   <section class="sec" id="calSec" style="margin-top:8px">
     <div class="card cal">
       <div class="cal-top">
-        <button class="wantbtn" id="wantBtn" type="button">＋ 원티드 신청하기</button>
+        <button class="wantbtn" id="wantBtn" type="button">＋ 일정 공유하기</button>
       </div>
       <div class="dow" id="dow">
         <div class="sun">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="sat">토</div>
       </div>
       <div class="grid" id="grid"></div>
       <div class="cal-foot">
-        <span class="l" id="calFootL">날짜를 누르면 그 날 신청자·사유를 봐요</span>
+        <span class="l" id="calFootL">날짜를 누르면 그 날 공유한 일정을 봐요</span>
         <button class="btn" id="openDayBtn">날짜 상세</button>
       </div>
     </div>
@@ -436,8 +436,8 @@
 <div class="sheet" id="apSheet" data-on="0" role="dialog" aria-modal="true" aria-labelledby="apTitle">
   <div class="sh-hd">
     <div>
-      <div class="t" id="apTitle">원티드 신청하기</div>
-      <div class="s">날짜와 사유를 꼭 적어 주세요</div>
+      <div class="t" id="apTitle">일정 공유하기</div>
+      <div class="s">날짜와 내용을 꼭 적어 주세요</div>
     </div>
     <button class="x" id="apClose" aria-label="닫기">✕</button>
   </div>
@@ -449,10 +449,10 @@
       <input type="date" id="apEnd" min="2027-01-01" max="2027-12-31">
     </div>
     <p class="ap-hint">하루면 그대로, 2박 3일처럼 여러 날이면 끝 날짜를 바꿔 주세요.</p>
-    <label class="ap-lbl" for="apReason">사유 <em>꼭</em></label>
+    <label class="ap-lbl" for="apReason">내용 <em>꼭</em></label>
     <input type="text" id="apReason" maxlength="80" class="ap-reason" placeholder="예: 제주 여행 · 2박 3일">
     <div class="ap-err" id="apErr"></div>
-    <button class="ap-go" type="button" id="apGo">신청하기</button>
+    <button class="ap-go" type="button" id="apGo">공유하기</button>
   </div>
 </div>
 <div class="scrim" id="pinScrim" data-on="0"></div>
@@ -820,10 +820,10 @@ function toggle(date, name){
 }
 
 function setMemo(date, name, memo){
-  if (!state.me || name !== state.me || !state.pin) { toast('본인 것만 사유를 바꿀 수 있어요'); return; }
-  if (!memo) { toast('사유는 꼭 적어 주세요'); return; }
+  if (!state.me || name !== state.me || !state.pin) { toast('본인 것만 내용을 바꿀 수 있어요'); return; }
+  if (!memo) { toast('내용을 꼭 적어 주세요'); return; }
   commit({ action:'set_memo', date, name, memo: memo, pin: state.pin }, { type:'memo', date, name, memo },
-    name + ' 사유 저장');
+    name + ' 내용 저장');
 }
 
 /* ── PIN 로그인 ─────────────────────────────────────────── */
@@ -1002,8 +1002,8 @@ function renderCalendar(idx){
   for (let i = totalCells; i < rows * 7; i++) $('grid').insertAdjacentHTML('beforeend', '<div class="cell empty"></div>');
 
   $('calFootL').innerHTML = state.me
-    ? '<b style="color:' + P[state.me].ink + '">' + esc(state.me) + '</b> 님 로그인됨 · 날짜를 누르면 신청자·사유를 봐요'
-    : '이름을 누르고 PIN을 넣은 뒤 우측 상단 「원티드 신청하기」로 신청해요';
+    ? '<b style="color:' + P[state.me].ink + '">' + esc(state.me) + '</b> 님 로그인됨 · 날짜를 누르면 공유한 일정을 봐요'
+    : '이름을 누르고 PIN을 넣은 뒤 우측 상단 「일정 공유하기」로 공유해요';
 }
 
 function renderYear(idx){
@@ -1075,13 +1075,13 @@ function renderDayBody(){
   const date = state.detailDate;
   if (!date) return;
   const list = state.items.filter(it => it.date === date);
-  // 남의 신청 메모를 먼저(먼저 등록한 순), 내 줄은 맨 아래
+  // 남의 공유 메모를 먼저(먼저 등록한 순), 내 줄은 맨 아래
   const byCreated = (a, b) => String(a.created_at || a.updated_at || '').localeCompare(String(b.created_at || b.updated_at || ''));
   const mine = state.me ? list.find(it => it.name === state.me) : null;
   const ordered = list.filter(it => !mine || it.name !== state.me).sort(byCreated).concat(mine ? [mine] : []);
   const parts = [];
   if (!ordered.length) {
-    parts.push('<div class="empty-note">아직 원티드를 신청한 사람이 없어요.</div>');
+    parts.push('<div class="empty-note">아직 공유된 일정이 없어요.</div>');
   } else {
     parts.push(ordered.map(it => {
       const p = P[it.name];
@@ -1090,24 +1090,24 @@ function renderDayBody(){
       return '<div class="dayrow' + (mine ? '' : ' locked') + '" style="--c-ink:' + p.ink + ';--c-bg:' + p.bg + ';--c-fill:' + p.fill + '" data-row="' + esc(p.name) + '">' +
         '<button class="tog" type="button" ' + (mine ? 'data-memo="' + esc(p.name) + '"' : 'aria-disabled="true"') + ' aria-pressed="true">' +
         '<span class="nm">' + esc(p.name) + (mine ? '<span class="me-tag">나</span>' : '') + '</span>' +
-        '<span class="mm">' + (it.memo ? esc(it.memo) : '사유 없음') + '</span>' +
+        '<span class="mm">' + (it.memo ? esc(it.memo) : '내용 없음') + '</span>' +
         (it.created_at ? '<span class="when">' + fmtShort(it.created_at) + ' 등록</span>' : '') +
         '<span class="mark">✓</span></button>' +
         (mine ? '<button class="mbtn off" data-toggle="' + esc(p.name) + '">해제</button>' : '') +
         '</div>' +
         (mine ? '<div class="memoedit" data-memoedit="' + esc(p.name) + '" style="display:none">' +
-        '<input type="text" maxlength="80" placeholder="사유 (예: 오전 반차)" value="' + esc(it.memo || '') + '">' +
+        '<input type="text" maxlength="80" placeholder="내용 (예: 오전 반차)" value="' + esc(it.memo || '') + '">' +
         '<button data-memosave="' + esc(p.name) + '">저장</button></div>' : '');
     }).join(''));
   }
   parts.push('<p class="sh-note">' + (state.me
-    ? '<b>' + esc(state.me) + '</b> 님으로 로그인됨 · 신청한 사람만 보여요.<br>내 줄을 누르면 사유 수정 · 오른쪽 <b>해제</b> 버튼은 신청 취소'
-    : '이름을 누르고 PIN을 넣은 뒤 「원티드 신청하기」로 신청해요.') +
-    '<br>사유는 꼭 적어야 해요 · 80자까지</p>');
+    ? '<b>' + esc(state.me) + '</b> 님으로 로그인됨 · 공유한 사람만 보여요.<br>내 줄을 누르면 내용 수정 · 오른쪽 <b>해제</b> 버튼은 공유 취소'
+    : '이름을 누르고 PIN을 넣은 뒤 「일정 공유하기」로 공유해요.') +
+    '<br>내용은 꼭 적어야 해요 · 80자까지</p>');
   $('shBody').innerHTML = parts.join('');
 }
 
-/* ── 원티드 신청하기 (날짜 + 사유 필수) ─────────────────── */
+/* ── 일정 공유하기 (날짜 + 내용 필수) ─────────────────── */
 function openApply(prefillDate){
   if (!state.me || !state.pin) {
     toast('먼저 내 이름을 누르고 PIN을 넣어 주세요');
@@ -1137,7 +1137,7 @@ function submitApply(){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) { err.textContent = '날짜를 골라 주세요.'; return; }
   if (s.slice(0, 4) !== '2027' || e.slice(0, 4) !== '2027') { err.textContent = '2027년 안에서만 고를 수 있어요.'; return; }
   if (s > e) { err.textContent = '시작일이 끝일보다 늦어요.'; return; }
-  if (!memo) { err.textContent = '사유는 꼭 적어 주세요.'; $('apReason').focus(); return; }
+  if (!memo) { err.textContent = '내용을 꼭 적어 주세요.'; $('apReason').focus(); return; }
   const dates = [];
   const cur = new Date(s + 'T00:00:00');
   const last = new Date(e + 'T00:00:00');
@@ -1171,7 +1171,7 @@ function addRange(dates, memo){
   if (!API_URL) writeLocal(); else drainQueue();
   renderBoard();
   renderDayBody();
-  toast(touched ? me + ' · ' + dates.length + '일 원티드 신청' : '이미 신청한 날이에요');
+  toast(touched ? me + ' · ' + dates.length + '일 일정 공유' : '이미 공유한 날이에요');
 }
 
 /* ── 시트/토스트 동작 ───────────────────────────────────── */
@@ -1282,7 +1282,7 @@ $('mtabs').addEventListener('click', e => {
   renderBoard();
 });
 
-/* 날짜를 누르면 그 날 신청자·사유를 보기만 (신청은 「원티드 신청하기」 버튼으로) */
+/* 날짜를 누르면 그 날 공유한 일정을 보기만 (공유는 「일정 공유하기」 버튼으로) */
 const grid = $('grid');
 grid.addEventListener('click', e => {
   const cell = e.target.closest('.cell[data-date]');
