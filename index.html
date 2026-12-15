@@ -46,7 +46,7 @@
   .eyebrow{font-size:11px;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;margin:0 0 6px}
   .topbar h1{font-size:20px;line-height:1.25}
   .topbar .sub{font-size:11.5px;color:var(--ink3);margin-top:4px}
-  .tb-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  .tb-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto;margin-left:auto}
   .sync{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--hair);border-radius:999px;background:var(--card);font-size:11.5px;color:var(--ink2);white-space:nowrap;box-shadow:var(--shadow)}
   .sync .dot{width:6px;height:6px;border-radius:50%;background:#B9A24E;flex:0 0 auto}
   .sync[data-state="ok"] .dot{background:#4C9C8E}
@@ -150,6 +150,9 @@
   .cal-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding:0 2px;flex-wrap:wrap}
   .cal-foot .l{font-size:10.5px;color:var(--ink3);line-height:1.45}
   .cal-foot .btn{height:28px;padding:0 10px;border:1px solid var(--hair);border-radius:999px;background:#fff;font-size:11.5px;color:var(--ink2);white-space:nowrap}
+  .cal-top{display:flex;justify-content:flex-end;margin:0 2px 6px}
+  .wantbtn{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 12px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;letter-spacing:-.01em}
+  .wantbtn:active{opacity:.85}
   .empty-note{padding:22px 10px;text-align:center;font-size:12.5px;color:var(--ink3)}
 
   /* ── 연간 보기 ───────────────────────────────────────── */
@@ -276,6 +279,19 @@
   .opform button{flex:0 0 auto;height:38px;padding:0 14px;border-radius:9px;background:var(--accent);color:#fff;font-size:13px;font-weight:700}
   .opform button:disabled{opacity:.5}
 
+  #apScrim{z-index:49}
+  #apSheet{z-index:50}
+  .ap-lbl{display:block;margin:12px 0 5px;font-size:12px;font-weight:700;color:var(--ink2)}
+  .ap-lbl em{font-style:normal;font-size:10px;font-weight:800;color:#9A3F53;background:#FAE9ED;border-radius:4px;padding:1px 4px;margin-left:2px;vertical-align:1px}
+  .ap-dates{display:flex;align-items:center;gap:6px}
+  .ap-dates input{flex:1 1 0;min-width:0;height:40px;padding:0 7px;border:1px solid var(--hair);border-radius:9px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+  .ap-dates span{color:var(--ink3)}
+  .ap-hint{font-size:10.5px;color:var(--ink3);margin:4px 0 0;line-height:1.45}
+  .ap-reason{display:block;width:100%;height:42px;padding:0 11px;border:1px solid var(--hair);border-radius:9px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
+  .ap-reason:focus,.ap-dates input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+  .ap-err{min-height:16px;font-size:11.5px;color:#9A3F53;margin-top:5px}
+  .ap-go{display:block;width:100%;height:46px;border-radius:10px;background:var(--accent);color:#fff;font-size:14.5px;font-weight:700}
+
   /* ── 토스트 ──────────────────────────────────────────── */
   .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,14px);z-index:60;background:#23282B;color:#fff;font-size:12.5px;padding:9px 14px;border-radius:999px;max-width:calc(100vw - 32px);text-align:center;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;box-shadow:0 6px 20px rgba(0,0,0,.22)}
   .toast[data-on="1"]{opacity:1;transform:translate(-50%,0)}
@@ -309,7 +325,6 @@
 
 <header class="topbar">
   <div class="tb-top">
-    <p class="eyebrow">Severance EICU · 시니어 7명</p>
     <div class="tb-actions">
       <button class="sync" id="syncBtn" data-state="local" title="동기화 상태">
         <span class="dot"></span><span id="syncText">확인 중</span>
@@ -358,12 +373,15 @@
   <!-- 달력 -->
   <section class="sec" id="calSec" style="margin-top:8px">
     <div class="card cal">
+      <div class="cal-top">
+        <button class="wantbtn" id="wantBtn" type="button">＋ 원티드 신청하기</button>
+      </div>
       <div class="dow" id="dow">
         <div class="sun">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="sat">토</div>
       </div>
       <div class="grid" id="grid"></div>
       <div class="cal-foot">
-        <span class="l" id="calFootL">탭: 내 이름 등록/해제 · 길게 누르면 날짜 상세</span>
+        <span class="l" id="calFootL">날짜를 누르면 그 날 신청자·사유를 봐요</span>
         <button class="btn" id="openDayBtn">날짜 상세</button>
       </div>
     </div>
@@ -402,6 +420,29 @@
     <button class="x" id="shClose" aria-label="닫기">✕</button>
   </div>
   <div class="sh-body" id="shBody"></div>
+</div>
+<div class="scrim" id="apScrim" data-on="0"></div>
+<div class="sheet" id="apSheet" data-on="0" role="dialog" aria-modal="true" aria-labelledby="apTitle">
+  <div class="sh-hd">
+    <div>
+      <div class="t" id="apTitle">원티드 신청하기</div>
+      <div class="s">날짜와 사유를 꼭 적어 주세요</div>
+    </div>
+    <button class="x" id="apClose" aria-label="닫기">✕</button>
+  </div>
+  <div class="sh-body">
+    <label class="ap-lbl" for="apStart">날짜</label>
+    <div class="ap-dates">
+      <input type="date" id="apStart" min="2027-01-01" max="2027-12-31">
+      <span>~</span>
+      <input type="date" id="apEnd" min="2027-01-01" max="2027-12-31">
+    </div>
+    <p class="ap-hint">하루면 그대로, 2박 3일처럼 여러 날이면 끝 날짜를 바꿔 주세요.</p>
+    <label class="ap-lbl" for="apReason">사유 <em>꼭</em></label>
+    <input type="text" id="apReason" maxlength="80" class="ap-reason" placeholder="예: 제주 여행 · 2박 3일">
+    <div class="ap-err" id="apErr"></div>
+    <button class="ap-go" type="button" id="apGo">신청하기</button>
+  </div>
 </div>
 <div class="scrim" id="pinScrim" data-on="0"></div>
 <div class="sheet" id="pinSheet" data-on="0" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
@@ -523,8 +564,7 @@ const state = {
   lastSync: null,
   queue: [],
   sending: false,
-  loading: false,
-  rangeOpen: false
+  loading: false
 };
 
 const $ = id => document.getElementById(id);
@@ -769,9 +809,10 @@ function toggle(date, name){
 }
 
 function setMemo(date, name, memo){
-  if (!state.me || name !== state.me || !state.pin) { toast('본인 것만 메모를 바꿀 수 있어요'); return; }
+  if (!state.me || name !== state.me || !state.pin) { toast('본인 것만 사유를 바꿀 수 있어요'); return; }
+  if (!memo) { toast('사유는 꼭 적어 주세요'); return; }
   commit({ action:'set_memo', date, name, memo: memo, pin: state.pin }, { type:'memo', date, name, memo },
-    memo ? name + ' 메모 저장' : name + ' 메모 지움');
+    name + ' 사유 저장');
 }
 
 /* ── PIN 로그인 ─────────────────────────────────────────── */
@@ -948,8 +989,8 @@ function renderCalendar(idx){
   for (let i = totalCells; i < rows * 7; i++) $('grid').insertAdjacentHTML('beforeend', '<div class="cell empty"></div>');
 
   $('calFootL').innerHTML = state.me
-    ? '<b style="color:' + P[state.me].ink + '">' + esc(state.me) + '</b> 님 로그인됨 · 탭: 등록/해제 · 길게: 날짜 상세'
-    : '이름을 누르고 PIN을 넣으면 등록할 수 있어요 · 길게: 날짜 상세';
+    ? '<b style="color:' + P[state.me].ink + '">' + esc(state.me) + '</b> 님 로그인됨 · 날짜를 누르면 신청자·사유를 봐요'
+    : '이름을 누르고 PIN을 넣은 뒤 우측 상단 「원티드 신청하기」로 신청해요';
 }
 
 function renderYear(idx){
@@ -996,7 +1037,6 @@ function renderOpinions(){
 /* ── 날짜 상세 시트 ─────────────────────────────────────── */
 function openDay(date){
   state.detailDate = date;
-  state.rangeOpen = false;
   const d = Number(date.slice(8, 10)), m = Number(date.slice(5, 7));
   const dow = new Date(YEAR, m - 1, d).getDay();
   const hol = HOLIDAYS[date];
@@ -1032,49 +1072,54 @@ function renderDayBody(){
       return '<div class="dayrow' + (mine ? '' : ' locked') + '" style="--c-ink:' + p.ink + ';--c-bg:' + p.bg + ';--c-fill:' + p.fill + '" data-row="' + esc(p.name) + '">' +
         '<button class="tog" type="button" ' + (mine ? 'data-memo="' + esc(p.name) + '"' : 'aria-disabled="true"') + ' aria-pressed="true">' +
         '<span class="nm">' + esc(p.name) + (mine ? '<span class="me-tag">나</span>' : '') + '</span>' +
-        '<span class="mm">' + (it.memo ? esc(it.memo) : '메모 없음') + '</span>' +
+        '<span class="mm">' + (it.memo ? esc(it.memo) : '사유 없음') + '</span>' +
         (it.created_at ? '<span class="when">' + fmtShort(it.created_at) + ' 등록</span>' : '') +
         '<span class="mark">✓</span></button>' +
         (mine ? '<button class="mbtn off" data-toggle="' + esc(p.name) + '">해제</button>' : '') +
         '</div>' +
         (mine ? '<div class="memoedit" data-memoedit="' + esc(p.name) + '" style="display:none">' +
-        '<input type="text" maxlength="80" placeholder="이 날 메모 (예: 오전 반차)" value="' + esc(it.memo || '') + '">' +
+        '<input type="text" maxlength="80" placeholder="사유 (예: 오전 반차)" value="' + esc(it.memo || '') + '">' +
         '<button data-memosave="' + esc(p.name) + '">저장</button></div>' : '');
     }).join(''));
   }
-  if (state.me && !mine) {
-    parts.push('<button class="day-add" type="button" data-dayadd="' + esc(state.me) + '">＋ 내 원티드 등록</button>');
-  }
   parts.push('<p class="sh-note">' + (state.me
-    ? '<b>' + esc(state.me) + '</b> 님으로 로그인됨 · 신청한 사람만 보여요.<br>내 줄을 누르면 메모 · 오른쪽 <b>해제</b> 버튼은 신청 취소'
-    : '이름을 누르고 PIN을 넣으면 본인 것만 등록·해제·메모할 수 있어요.') +
-    '<br>메모는 80자까지 · 빈 메모로 저장하면 메모만 지워져요.</p>');
-  if (state.me) parts.push(rangeHTML(date));
+    ? '<b>' + esc(state.me) + '</b> 님으로 로그인됨 · 신청한 사람만 보여요.<br>내 줄을 누르면 사유 수정 · 오른쪽 <b>해제</b> 버튼은 신청 취소'
+    : '이름을 누르고 PIN을 넣은 뒤 「원티드 신청하기」로 신청해요.') +
+    '<br>사유는 꼭 적어야 해요 · 80자까지</p>');
   $('shBody').innerHTML = parts.join('');
 }
 
-/* ── 기간으로 한 번에 등록 (2박 3일처럼) ─────────────────── */
-function rangeHTML(date){
-  if (!state.rangeOpen) {
-    return '<div class="rangebox"><button type="button" class="rangebtn" id="rangeBtn">📅 기간으로 한 번에 등록 <span>2박 3일처럼</span></button></div>';
+/* ── 원티드 신청하기 (날짜 + 사유 필수) ─────────────────── */
+function openApply(prefillDate){
+  if (!state.me || !state.pin) {
+    toast('먼저 내 이름을 누르고 PIN을 넣어 주세요');
+    $('meSec').classList.add('me-nudge');
+    setTimeout(() => $('meSec').classList.remove('me-nudge'), 600);
+    $('chips').querySelector('.chip').focus();
+    return;
   }
-  return '<div class="rangebox"><div class="rangeform">' +
-    '<div class="rrow"><label for="rgStart">시작</label><input type="date" id="rgStart" value="' + date + '" min="2027-01-01" max="2027-12-31">' +
-    '<span class="rtilde">~</span>' +
-    '<label for="rgEnd">끝</label><input type="date" id="rgEnd" value="' + date + '" min="2027-01-01" max="2027-12-31"></div>' +
-    '<input type="text" id="rgMemo" maxlength="80" placeholder="사유 (예: 제주 여행 · 2박 3일)">' +
-    '<div class="rerr" id="rgErr"></div>' +
-    '<div class="rbtns"><button type="button" class="rcancel" id="rgCancel">닫기</button><button type="button" class="rgo" id="rgGo">기간 등록</button></div>' +
-    '<div class="rhint">그 기간의 모든 날에 같은 사유로 내 원티드를 올려요. 이미 올린 날은 사유만 바뀌어요.</div>' +
-    '</div></div>';
+  const base = prefillDate || dstr(YEAR, state.month, 1);
+  $('apStart').value = base;
+  $('apEnd').value = base;
+  $('apReason').value = '';
+  $('apErr').textContent = '';
+  $('apScrim').dataset.on = '1';
+  $('apSheet').dataset.on = '1';
+  document.body.style.overflow = 'hidden';
 }
-function submitRange(){
-  const s = $('rgStart').value, e = $('rgEnd').value;
-  const memo = $('rgMemo').value.trim().slice(0, 80);
-  const err = $('rgErr');
+function closeApply(){
+  $('apScrim').dataset.on = '0';
+  $('apSheet').dataset.on = '0';
+  if ($('sheet').dataset.on !== '1' && $('pinSheet').dataset.on !== '1' && $('pinChangeSheet').dataset.on !== '1' && $('resetSheet').dataset.on !== '1') document.body.style.overflow = '';
+}
+function submitApply(){
+  const s = $('apStart').value, e = $('apEnd').value;
+  const memo = $('apReason').value.trim().slice(0, 80);
+  const err = $('apErr');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(e)) { err.textContent = '날짜를 골라 주세요.'; return; }
   if (s.slice(0, 4) !== '2027' || e.slice(0, 4) !== '2027') { err.textContent = '2027년 안에서만 고를 수 있어요.'; return; }
   if (s > e) { err.textContent = '시작일이 끝일보다 늦어요.'; return; }
+  if (!memo) { err.textContent = '사유는 꼭 적어 주세요.'; $('apReason').focus(); return; }
   const dates = [];
   const cur = new Date(s + 'T00:00:00');
   const last = new Date(e + 'T00:00:00');
@@ -1083,7 +1128,7 @@ function submitRange(){
     if (dates.length > 60) { err.textContent = '한 번에 60일까지 가능해요.'; return; }
     cur.setDate(cur.getDate() + 1);
   }
-  state.rangeOpen = false;
+  closeApply();
   addRange(dates, memo);
 }
 function addRange(dates, memo){
@@ -1100,9 +1145,7 @@ function addRange(dates, memo){
       }
     } else {
       state.items.push({ date: d, name: me, memo: memo, updated_at: nowIso, created_at: nowIso });
-      if (API_URL) state.queue.push(memo
-        ? { action: 'set_memo', date: d, name: me, memo: memo, pin: state.pin }
-        : { action: 'toggle', date: d, name: me, pin: state.pin });
+      if (API_URL) state.queue.push({ action: 'set_memo', date: d, name: me, memo: memo, pin: state.pin });
       touched++;
     }
   });
@@ -1110,7 +1153,7 @@ function addRange(dates, memo){
   if (!API_URL) writeLocal(); else drainQueue();
   renderBoard();
   renderDayBody();
-  toast(touched ? me + ' · ' + dates.length + '일 기간 등록' : '이미 등록된 날이에요');
+  toast(touched ? me + ' · ' + dates.length + '일 원티드 신청' : '이미 신청한 날이에요');
 }
 
 /* ── 시트/토스트 동작 ───────────────────────────────────── */
@@ -1221,50 +1264,18 @@ $('mtabs').addEventListener('click', e => {
   renderBoard();
 });
 
-/* 날짜 탭 / 길게 누르기 */
+/* 날짜를 누르면 그 날 신청자·사유를 보기만 (신청은 「원티드 신청하기」 버튼으로) */
 const grid = $('grid');
-let pressTimer = null, pressFired = false;
-grid.addEventListener('pointerdown', e => {
-  const cell = e.target.closest('.cell[data-date]');
-  if (!cell) return;
-  pressFired = false;
-  clearTimeout(pressTimer);
-  pressTimer = setTimeout(() => { pressFired = true; openDay(cell.dataset.date); }, 480);
-});
-['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
-  grid.addEventListener(ev, () => clearTimeout(pressTimer)));
 grid.addEventListener('click', e => {
   const cell = e.target.closest('.cell[data-date]');
   if (!cell) return;
-  if (pressFired) { pressFired = false; return; }
-  handleCell(cell.dataset.date);
-});
-grid.addEventListener('contextmenu', e => {
-  const cell = e.target.closest('.cell[data-date]');
-  if (!cell) return;
-  e.preventDefault();
   openDay(cell.dataset.date);
 });
 grid.addEventListener('keydown', e => {
   const cell = e.target.closest('.cell[data-date]');
   if (!cell) return;
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    if (e.shiftKey) openDay(cell.dataset.date);
-    else handleCell(cell.dataset.date);
-  }
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDay(cell.dataset.date); }
 });
-
-function handleCell(date){
-  if (!state.me) {
-    toast('먼저 내 이름을 누르고 PIN을 넣어 주세요');
-    $('meSec').classList.add('me-nudge');
-    setTimeout(() => $('meSec').classList.remove('me-nudge'), 600);
-    $('chips').querySelector('.chip').focus();
-    return;
-  }
-  toggle(date, state.me);
-}
 
 $('openDayBtn').addEventListener('click', () => {
   const isThisMonth = today.getFullYear() === YEAR && today.getMonth() + 1 === state.month;
@@ -1274,8 +1285,13 @@ $('openDayBtn').addEventListener('click', () => {
 
 $('shClose').addEventListener('click', closeDay);
 $('scrim').addEventListener('click', closeDay);
+$('wantBtn').addEventListener('click', () => openApply());
+$('apClose').addEventListener('click', closeApply);
+$('apScrim').addEventListener('click', closeApply);
+$('apGo').addEventListener('click', submitApply);
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if ($('apSheet').dataset.on === '1') { closeApply(); return; }
   if ($('resetSheet').dataset.on === '1') { closePinReset(); return; }
   if ($('pinChangeSheet').dataset.on === '1') { closePinChange(); return; }
   if ($('pinSheet').dataset.on === '1') { closePin(); return; }
@@ -1290,14 +1306,6 @@ $('shBody').addEventListener('click', e => {
   }
   const t = e.target.closest('[data-toggle]');
   if (t) { toggle(state.detailDate, t.dataset.toggle); return; }
-  const rbtn = e.target.closest('#rangeBtn');
-  if (rbtn) { state.rangeOpen = true; renderDayBody(); return; }
-  const rcan = e.target.closest('#rgCancel');
-  if (rcan) { state.rangeOpen = false; renderDayBody(); return; }
-  const rgo = e.target.closest('#rgGo');
-  if (rgo) { submitRange(); return; }
-  const add = e.target.closest('[data-dayadd]');
-  if (add) { toggle(state.detailDate, add.dataset.dayadd); return; }
   const mb = e.target.closest('[data-memo]');
   if (mb) {
     const row = $('shBody').querySelector('[data-memoedit="' + mb.dataset.memo + '"]');
