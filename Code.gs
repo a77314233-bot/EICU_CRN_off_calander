@@ -19,7 +19,7 @@
 var SHEET_NAME = '';                 // 비우면 첫 번째 탭 사용
 var TZ = 'Asia/Seoul';
 var ROSTER = ['김영경', '구지영', '김락희', '정하림', '윤인선', '정도연', '임찬미'];
-var HEADER = ['date', 'name', 'memo', 'updated_at'];
+var HEADER = ['date', 'name', 'memo', 'updated_at', 'created_at'];
 var MEMO_MAX = 80;
 var LOCK_MS = 20000;
 var AUTH_KEY = 'EICU2027_PIN_HASHES_V1';
@@ -59,6 +59,9 @@ function getSheet_() {
   if (sh.getLastRow() === 0) {
     sh.getRange(1, 1, 1, HEADER.length).setValues([HEADER]);
     sh.setFrozenRows(1);
+  } else if (String(sh.getRange(1, HEADER.length).getValue()).trim() !== HEADER[HEADER.length - 1]) {
+    // 기존 시트 A1:D1 헤더에 created_at(E1)만 덧붙인다
+    sh.getRange(1, HEADER.length).setValue(HEADER[HEADER.length - 1]);
   }
   return sh;
 }
@@ -78,7 +81,8 @@ function readItems_(sh) {
       date: date,
       name: name,
       memo: String(row[2] || ''),
-      updated_at: toIso_(row[3])
+      updated_at: toIso_(row[3]),
+      created_at: toIso_(row[4]) || toIso_(row[3])
     });
   }
   out.sort(function (a, b) {
@@ -167,7 +171,7 @@ function doPost(e) {
     }
 
     var action = String(body.action || 'list');
-    if (['list', 'login', 'toggle', 'set_memo'].indexOf(action) === -1) {
+    if (['list', 'login', 'change_pin', 'toggle', 'set_memo'].indexOf(action) === -1) {
       return jsonOut_({ ok: false, error: 'bad_action' });
     }
     var sh = getSheet_();
@@ -183,6 +187,20 @@ function doPost(e) {
     if (action === 'login') {
       if (ROSTER.indexOf(name) === -1) return jsonOut_({ ok: false, error: 'unknown_name' });
       if (!isAuthed_(name, body.pin)) return jsonOut_({ ok: false, error: 'bad_pin', message: 'PIN이 맞지 않아요.' });
+      return jsonOut_({ ok: true, name: name, server_time: nowIso_() });
+    }
+
+    // 본인 PIN 바꾸기 — 현재 PIN이 맞아야 새 PIN으로 바꿔 준다
+    if (action === 'change_pin') {
+      if (ROSTER.indexOf(name) === -1) return jsonOut_({ ok: false, error: 'unknown_name' });
+      if (!isAuthed_(name, body.pin)) return jsonOut_({ ok: false, error: 'auth', message: 'PIN이 맞지 않아요.' });
+      var newPin = String(body.new_pin == null ? '' : body.new_pin).trim();
+      if (!new RegExp('^\\d{' + PIN_LEN + '}$').test(newPin)) {
+        return jsonOut_({ ok: false, error: 'bad_new_pin', message: '새 PIN은 숫자 4자리여야 해요.' });
+      }
+      var authMap = readAuth_();
+      authMap[name] = hashPin_(name, newPin);
+      PropertiesService.getScriptProperties().setProperty(AUTH_KEY, JSON.stringify(authMap));
       return jsonOut_({ ok: true, name: name, server_time: nowIso_() });
     }
 
@@ -211,16 +229,22 @@ function doPost(e) {
         sh.deleteRow(rowIndex);
         changed = 'removed';
       } else {
-        sh.appendRow([date, name, memo, nowIso_()]);
+        var nowAdd = nowIso_();
+        sh.appendRow([date, name, memo, nowAdd, nowAdd]);
         changed = 'added';
       }
     } else { // set_memo
       if (rowIndex > 0) {
+        // created_at이 비어 있는 기존 행은 수정 전 updated_at을 등록일로 옮겨 둔다
+        if (!values[rowIndex - 2][4]) {
+          sh.getRange(rowIndex, 5).setValue(values[rowIndex - 2][3] || nowIso_());
+        }
         sh.getRange(rowIndex, 3).setValue(memo);
         sh.getRange(rowIndex, 4).setValue(nowIso_());
         changed = 'memo_updated';
       } else {
-        sh.appendRow([date, name, memo, nowIso_()]);
+        var nowMemo = nowIso_();
+        sh.appendRow([date, name, memo, nowMemo, nowMemo]);
         changed = 'added';
       }
     }

@@ -84,6 +84,7 @@ const API_URL = "";   // ← 복사한 …/exec 주소를 여기에 붙여넣기
 - 잠금을 넣은 이유: 이름을 아무나 고를 수 있으면 다른 사람 이름으로 등록하거나 지울 수 있어서, 이름마다 PIN을 두었습니다.
 - PIN은 Script Properties `EICU2027_PIN_HASHES_V1`에 이름별 SHA-256(`이름|PIN`) 해시로 저장합니다(스크립트 소유자만 볼 수 있음).
 - `login` 액션으로 확인하고, `toggle`·`set_memo`는 요청의 `name`+`pin`이 맞아야 처리합니다. 다른 이름으로 보내면 `auth` 오류.
+- 본인 PIN 변경: 로그인 뒤 상단 `PIN 변경` → 새 4자리 두 번 입력 → `change_pin`(현재 pin 확인 후 새 해시로 교체).
 - PIN 분실·변경은 Apps Script 속성의 해당 해시를 바꾸면 됩니다. (원본 PIN 7개는 저장소 밖 `_private/pins.json`에 있음)
 
 ## 데이터 규칙

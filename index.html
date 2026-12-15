@@ -69,7 +69,9 @@
   .me-top{display:flex;align-items:center;gap:8px;margin-bottom:9px}
   .me-top .lbl{font-size:12px;color:var(--ink2);font-weight:600}
   .me-now{font-size:12px;color:var(--ink3)}
-  .me-logout{margin-left:auto;font-size:11px;color:var(--ink3);text-decoration:underline;text-underline-offset:2px}
+  .me-actions{margin-left:auto;display:inline-flex;align-items:center;gap:10px}
+  .me-actions[hidden]{display:none}
+  .me-link{font-size:11px;color:var(--ink3);text-decoration:underline;text-underline-offset:2px}
   .chips{display:flex;flex-wrap:wrap;gap:7px}
   .chip{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 13px;border-radius:999px;border:1px solid var(--hair);background:#fff;font-size:13.5px;font-weight:600;color:var(--ink2);transition:transform .06s ease}
   .chip .cdot{width:8px;height:8px;border-radius:50%}
@@ -212,11 +214,14 @@
   .memoedit button{flex:0 0 auto;height:36px;padding:0 12px;border-radius:8px;background:var(--accent);color:#fff;font-size:12.5px;font-weight:600}
   .sh-note{font-size:11px;color:var(--ink3);margin-top:10px;line-height:1.6}
   .tog .me-tag{font-size:9.5px;font-weight:700;color:var(--c-ink);background:var(--c-bg);border-radius:4px;padding:1px 4px;margin-left:4px;vertical-align:1px}
+  .tog .when{flex:0 0 auto;font-size:9.5px;color:var(--ink3);white-space:nowrap;margin-left:2px;letter-spacing:-.02em}
   .dayrow.locked .tog{opacity:.62;cursor:default}
 
   /* ── PIN 잠금 ─────────────────────────────────────────── */
   #pinScrim{z-index:45}
   #pinSheet{z-index:46}
+  #pinChangeScrim{z-index:47}
+  #pinChangeSheet{z-index:48}
   .pin-body{padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
   .pin-in{display:flex;justify-content:center}
   .pin-in input{width:168px;height:50px;text-align:center;font-size:22px;letter-spacing:.35em;font-weight:700;border:1px solid var(--hair);border-radius:10px;background:#fff;color:var(--ink);font-family:inherit}
@@ -279,7 +284,10 @@
       <div class="me-top">
         <span class="lbl">내 이름</span>
         <span class="me-now" id="meNow">이름을 누르고 PIN 입력</span>
-        <button class="me-logout" id="logoutBtn" hidden>로그아웃</button>
+        <span class="me-actions" id="meActions" hidden>
+          <button class="me-link" id="pinChangeBtn">PIN 변경</button>
+          <button class="me-link" id="logoutBtn">로그아웃</button>
+        </span>
       </div>
       <div class="chips" id="chips"></div>
     </div>
@@ -351,6 +359,25 @@
     <div class="pin-btns">
       <button type="button" class="ghost" id="pinCancel">취소</button>
       <button type="submit" class="primary" id="pinSubmit">확인</button>
+    </div>
+  </form>
+</div>
+<div class="scrim" id="pinChangeScrim" data-on="0"></div>
+<div class="sheet" id="pinChangeSheet" data-on="0" role="dialog" aria-modal="true" aria-labelledby="pcTitle">
+  <div class="sh-hd">
+    <div>
+      <div class="t" id="pcTitle">내 PIN 바꾸기</div>
+      <div class="s">새 4자리 PIN을 두 번 넣어 주세요</div>
+    </div>
+    <button class="x" id="pcClose" aria-label="닫기">✕</button>
+  </div>
+  <form class="pin-body" id="pcForm" autocomplete="off">
+    <div class="pin-in"><input id="pcNew" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" aria-label="새 PIN 4자리"></div>
+    <div class="pin-in" style="margin-top:8px"><input id="pcNew2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="••••" aria-label="새 PIN 확인"></div>
+    <div class="pin-err" id="pcErr" aria-live="polite"></div>
+    <div class="pin-btns">
+      <button type="button" class="ghost" id="pcCancel">취소</button>
+      <button type="submit" class="primary" id="pcSubmit">바꾸기</button>
     </div>
   </form>
 </div>
@@ -440,7 +467,7 @@ function normalize(items){
     const k = it.date + '|' + it.name;
     if (seen.has(k)) return;
     seen.add(k);
-    out.push({ date: String(it.date).slice(0,10), name: it.name, memo: it.memo ? String(it.memo) : '', updated_at: it.updated_at || '' });
+    out.push({ date: String(it.date).slice(0,10), name: it.name, memo: it.memo ? String(it.memo) : '', updated_at: it.updated_at || '', created_at: it.created_at || it.updated_at || '' });
   });
   out.sort((a, b) => a.date === b.date ? NAMES.indexOf(a.name) - NAMES.indexOf(b.name) : (a.date < b.date ? -1 : 1));
   return out;
@@ -486,6 +513,12 @@ function setSync(kind, msg){
 function hhmm(d){
   if (!d) return '—';
   return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+function fmtShort(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 
 async function apiGet(){
@@ -573,14 +606,14 @@ function applyOptimistic(op){
   if (op.type === 'toggle') {
     const i = state.items.findIndex(it => it.date === op.date && it.name === op.name);
     if (i >= 0) state.items.splice(i, 1);
-    else state.items.push({ date: op.date, name: op.name, memo:'', updated_at: new Date().toISOString() });
+    else state.items.push({ date: op.date, name: op.name, memo:'', updated_at: new Date().toISOString(), created_at: new Date().toISOString() });
   } else if (op.type === 'memo') {
     const i = state.items.findIndex(it => it.date === op.date && it.name === op.name);
     if (i >= 0) {
       if (op.memo) state.items[i] = Object.assign({}, state.items[i], { memo: op.memo, updated_at: new Date().toISOString() });
       else state.items.splice(i, 1);
     } else if (op.memo) {
-      state.items.push({ date: op.date, name: op.name, memo: op.memo, updated_at: new Date().toISOString() });
+      state.items.push({ date: op.date, name: op.name, memo: op.memo, updated_at: new Date().toISOString(), created_at: new Date().toISOString() });
     }
   }
   state.items = normalize(state.items);
@@ -628,7 +661,21 @@ function closePin(){
   pinTarget = null;
   $('pinScrim').dataset.on = '0';
   $('pinSheet').dataset.on = '0';
-  if (!state.detailDate) document.body.style.overflow = '';
+  if (!state.detailDate && $('pinChangeSheet').dataset.on !== '1') document.body.style.overflow = '';
+}
+function openPinChange(){
+  if (!state.me) return;
+  $('pcNew').value = ''; $('pcNew2').value = '';
+  $('pcErr').textContent = '';
+  $('pinChangeScrim').dataset.on = '1';
+  $('pinChangeSheet').dataset.on = '1';
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => $('pcNew').focus(), 60);
+}
+function closePinChange(){
+  $('pinChangeScrim').dataset.on = '0';
+  $('pinChangeSheet').dataset.on = '0';
+  if (!state.detailDate && $('pinSheet').dataset.on !== '1') document.body.style.overflow = '';
 }
 
 /* ── 렌더 ───────────────────────────────────────────────── */
@@ -649,7 +696,7 @@ function renderMe(){
       '<span class="cdot" style="background:' + p.fill + '"></span>' + esc(p.name) + '</button>';
   }).join('');
   $('meNow').textContent = state.me ? (state.me + ' 님으로 로그인됨') : '이름을 누르고 PIN 입력';
-  $('logoutBtn').hidden = !state.me;
+  $('meActions').hidden = !state.me;
 }
 
 function renderMonthTabs(){
@@ -785,6 +832,7 @@ function renderDayBody(){
       '<button class="tog" type="button" ' + (mine ? 'data-toggle="' + esc(p.name) + '"' : 'aria-disabled="true"') + ' aria-pressed="' + on + '">' +
       '<span class="nm">' + esc(p.name) + (mine ? '<span class="me-tag">나</span>' : '') + '</span>' +
       '<span class="mm">' + (it && it.memo ? esc(it.memo) : (on ? '메모 없음' : '')) + '</span>' +
+      (on && it.created_at ? '<span class="when">' + fmtShort(it.created_at) + ' 등록</span>' : '') +
       '<span class="mark">' + (on ? '✓' : '') + '</span></button>' +
       (mine ? '<button class="mbtn" data-memo="' + esc(p.name) + '">메모</button>' : '') +
       '</div>' +
@@ -855,6 +903,41 @@ $('pinClose').addEventListener('click', closePin);
 $('pinCancel').addEventListener('click', closePin);
 $('pinScrim').addEventListener('click', closePin);
 
+$('pinChangeBtn').addEventListener('click', openPinChange);
+$('pcClose').addEventListener('click', closePinChange);
+$('pcCancel').addEventListener('click', closePinChange);
+$('pinChangeScrim').addEventListener('click', closePinChange);
+['pcNew', 'pcNew2'].forEach(id => {
+  $(id).addEventListener('input', () => {
+    $(id).value = $(id).value.replace(/\D/g, '').slice(0, 4);
+  });
+});
+$('pcForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const a = $('pcNew').value.trim(), b = $('pcNew2').value.trim();
+  if (!/^\d{4}$/.test(a)) { $('pcErr').textContent = '숫자 4자리를 넣어 주세요.'; return; }
+  if (a !== b) { $('pcErr').textContent = '두 번 넣은 PIN이 서로 달라요.'; return; }
+  if (!state.me || !state.pin) { closePinChange(); return; }
+  $('pcSubmit').disabled = true;
+  try {
+    if (API_URL) await apiPost({ action:'change_pin', name: state.me, pin: state.pin, new_pin: a });
+    state.pin = a;
+    saveAuth();
+    closePinChange();
+    toast('PIN을 바꿨어요');
+  } catch (err) {
+    const em = err && err.message;
+    if (em === 'auth' || em === 'bad_pin') {
+      clearAuth(); closePinChange(); renderAll(); if (state.detailDate) renderDayBody();
+      toast('로그인이 풀렸어요. 다시 PIN을 넣어 주세요.', true);
+    } else {
+      $('pcErr').textContent = em === 'bad_new_pin' ? '새 PIN은 숫자 4자리여야 해요.' : '바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+    }
+  } finally {
+    $('pcSubmit').disabled = false;
+  }
+});
+
 $('mtabs').addEventListener('click', e => {
   const b = e.target.closest('[data-month]');
   if (!b) return;
@@ -917,6 +1000,7 @@ $('shClose').addEventListener('click', closeDay);
 $('scrim').addEventListener('click', closeDay);
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if ($('pinChangeSheet').dataset.on === '1') { closePinChange(); return; }
   if ($('pinSheet').dataset.on === '1') { closePin(); return; }
   if ($('sheet').dataset.on === '1') closeDay();
 });
@@ -975,8 +1059,8 @@ window.addEventListener('resize', () => {
 
 /* CSV 내보내기 */
 $('csvBtn').addEventListener('click', () => {
-  const rows = [['date','name','memo','updated_at']].concat(
-    state.items.map(it => [it.date, it.name, it.memo || '', it.updated_at || ''])
+  const rows = [['date','name','memo','updated_at','created_at']].concat(
+    state.items.map(it => [it.date, it.name, it.memo || '', it.updated_at || '', it.created_at || ''])
   );
   const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
   const blob = new Blob(['\uFEFF' + csv], { type:'text/csv;charset=utf-8' });
