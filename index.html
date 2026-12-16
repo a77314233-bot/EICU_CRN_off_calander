@@ -265,9 +265,9 @@
   /* ── 공유판 + 한마디 ──────────────────────────────────── */
   .notice{padding:13px 14px;background:linear-gradient(180deg,#F3FAF6 0%,#FFFFFF 70%);border-color:#D5E7DF}
   .ntc-hd{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;letter-spacing:.03em;color:#2F5F55;background:var(--accent-bg);border:1px solid #D3E5DF;border-radius:999px;padding:2px 9px}
-  .ntc-main{margin:9px 0 0;font-size:16.5px;font-weight:800;letter-spacing:-.02em}
-  .ntc-sub{margin:2px 0 0;font-size:12.5px;color:var(--ink2)}
-  .oplist{margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:232px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+  .ntc-main{margin:2px 0 0;font-size:16.5px;font-weight:800;letter-spacing:-.02em}
+  .ntc-sub{margin:8px 0 0;font-size:12.5px;color:var(--ink2);line-height:1.45}
+  .oplist{margin-top:14px;display:flex;flex-direction:column;gap:6px;max-height:232px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
   .oplist:empty{display:none}
   .opitem{display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border-radius:9px;background:#FBFBF8;border:1px solid var(--hair2)}
   .opitem .opbody{flex:1 1 auto;min-width:0}
@@ -342,10 +342,10 @@
 <main class="wrap">
 
   <!-- 공지 + 한마디 -->
-  <section class="sec" id="noticeSec" style="margin-top:0">
+  <section class="sec" id="noticeSec" style="margin-top:10px">
     <div class="card notice">
       <p class="ntc-main">서로 배려하는 EICU 시니어가 됩시다 💛</p>
-      <p class="ntc-sub">관련 공유사항 및 의견</p>
+      <p class="ntc-sub">일정 관련 공유사항 및 의견 자유롭게 나눠요 :)</p>
       <div class="oplist" id="opList"></div>
       <form class="opform" id="opForm" autocomplete="off">
         <div class="oprow">
